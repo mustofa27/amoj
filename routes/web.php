@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\LanguageController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Staff\ClassroomController;
 use App\Http\Controllers\Staff\LabSessionController;
@@ -22,7 +23,12 @@ Route::get('/', function () {
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:amoj-login')->name('login.store');
+    Route::get('/auth/sso/redirect', [SsoAuthController::class, 'redirect'])->name('sso.redirect');
+    Route::get('/auth/sso/callback', [SsoAuthController::class, 'callback'])->name('sso.callback');
 });
+
+// Inbound Backchannel Single Logout webhook from Poltera SSO (HMAC-SHA256 verified, CSRF-exempt)
+Route::post('/auth/sso/logout', [SsoAuthController::class, 'backchannelLogout'])->name('sso.backchannel.logout');
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');

@@ -19,10 +19,16 @@ class User extends Authenticatable
      * @var list<string>
      */
     protected $fillable = [
+        'sso_sub',
         'nim',
         'name',
         'email',
         'role',
+        'sso_user_type',
+        'sso_nip',
+        'sso_department',
+        'sso_avatar',
+        'sso_session_invalidated_at',
         'is_active',
         'password',
     ];
@@ -39,6 +45,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'sso_session_invalidated_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',

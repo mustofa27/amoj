@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AddSecurityHeaders;
+use App\Http\Middleware\EnsureSsoSessionValid;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
@@ -18,7 +19,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             AddSecurityHeaders::class,
+            EnsureSsoSessionValid::class,
             HandleInertiaRequests::class,
+        ]);
+
+        $middleware->validateCsrfTokens(except: [
+            'auth/sso/logout',
         ]);
 
         $middleware->alias([

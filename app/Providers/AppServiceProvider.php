@@ -8,6 +8,7 @@ use App\Services\Judge0\LocalGccRunner;
 use App\Services\Plagiarism\DolosHttpAnalyzer;
 use App\Services\Plagiarism\PlagiarismAnalyzerInterface;
 use App\Services\Plagiarism\TokenWinnowingAnalyzer;
+use App\Services\Sso\PolteraSsoClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -32,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
                 ? DolosHttpAnalyzer::fromConfig()
                 : new TokenWinnowingAnalyzer;
         });
+
+        $this->app->singleton(PolteraSsoClient::class, static fn () => PolteraSsoClient::fromConfig());
     }
 
     public function boot(): void

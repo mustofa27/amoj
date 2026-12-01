@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Sso\PolteraSsoClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,13 +15,22 @@ use Inertia\Response;
 
 class LoginController extends Controller
 {
-    public function create(): Response
+    public function create(PolteraSsoClient $sso): Response
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', [
+            'ssoEnabled' => $sso->isConfigured(),
+            'allowLocalLogin' => (bool) config('sso.allow_local_login', true),
+        ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PolteraSsoClient $sso): RedirectResponse
     {
+        if ($sso->isConfigured() && ! config('sso.allow_local_login', true)) {
+            return redirect()
+                ->route('login')
+                ->with('error', 'Local password login is disabled. Please sign in with Poltera SSO.');
+        }
+
         $validated = $request->validate([
             'identifier' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
@@ -52,12 +62,19 @@ class LoginController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, PolteraSsoClient $sso): RedirectResponse
     {
+        $user = $request->user();
+        $wasSsoSession = $request->session()->has('sso.authenticated_at');
+
         Auth::logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if ($user && $wasSsoSession) {
+            $sso->triggerBackchannelLogout($user);
+        }
 
         return redirect()->route('login');
     }

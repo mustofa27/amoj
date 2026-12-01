@@ -85,3 +85,29 @@ crontab -e
 # Add:
 0 2 * * * /opt/amoj/scripts/backup.sh >> /var/log/amoj-backup.log 2>&1
 ```
+
+## 8. Poltera SSO Integration (`https://sso.poltera.ac.id`)
+
+1. Register AMOJ in the **Poltera SSO Admin Panel**:
+   - **Name**: `AMOJ Online Judge`
+   - **Redirect URI**: `https://amoj.poltera.ac.id/auth/sso/callback`
+   - **Logout URI**: `https://amoj.poltera.ac.id/auth/sso/logout`
+   - **Allowed Scopes**: `openid`, `profile`, `email`
+   - **Allowed User Types**: `student` and `employee`
+   - **Role Assignments**: assign the lecturer / TA / student roles allowed to access AMOJ.
+2. Add the generated credentials to `/opt/amoj/.env`:
+   ```dotenv
+   SSO_ENABLED=true
+   SSO_ALLOW_LOCAL_LOGIN=true
+   SSO_BASE_URL=https://sso.poltera.ac.id
+   SSO_CLIENT_ID=<YOUR_CLIENT_ID>
+   SSO_CLIENT_SECRET=<YOUR_CLIENT_SECRET>
+   SSO_REDIRECT_URI=https://amoj.poltera.ac.id/auth/sso/callback
+   SSO_SCOPES="openid profile email"
+   SSO_TRIGGER_BACKCHANNEL_LOGOUT=true
+   ```
+3. Refresh Laravel config cache:
+   ```bash
+   docker compose exec app php artisan optimize:clear
+   docker compose exec app php artisan optimize
+   ```

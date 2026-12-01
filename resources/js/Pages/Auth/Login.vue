@@ -1,6 +1,23 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
-import { Lock, Terminal } from 'lucide-vue-next';
+import { computed } from 'vue';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { Lock, ShieldCheck, Terminal } from 'lucide-vue-next';
+import type { SharedPageProps } from '@/types';
+
+withDefaults(
+    defineProps<{
+        ssoEnabled?: boolean;
+        allowLocalLogin?: boolean;
+    }>(),
+    {
+        ssoEnabled: false,
+        allowLocalLogin: true,
+    }
+);
+
+const page = usePage<SharedPageProps>();
+const flashError = computed(() => page.props.flash?.error);
+const flashSuccess = computed(() => page.props.flash?.success);
 
 const form = useForm({
     identifier: '',
@@ -33,10 +50,43 @@ function submit(): void {
 
         <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
             <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl shadow-black/40">
-                <form class="space-y-5" @submit.prevent="submit">
+                <div
+                    v-if="flashError"
+                    class="mb-5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+                >
+                    {{ flashError }}
+                </div>
+
+                <div
+                    v-if="flashSuccess"
+                    class="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200"
+                >
+                    {{ flashSuccess }}
+                </div>
+
+                <div v-if="ssoEnabled" class="space-y-4">
+                    <a
+                        :href="route('sso.redirect')"
+                        class="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500"
+                    >
+                        <ShieldCheck class="h-4 w-4" />
+                        Sign in with Poltera SSO
+                    </a>
+
+                    <div v-if="allowLocalLogin" class="relative py-2">
+                        <div class="absolute inset-0 flex items-center">
+                            <div class="w-full border-t border-slate-800" />
+                        </div>
+                        <div class="relative flex justify-center text-xs">
+                            <span class="bg-slate-900 px-3 text-slate-500">or use local account</span>
+                        </div>
+                    </div>
+                </div>
+
+                <form v-if="allowLocalLogin" class="space-y-5" @submit.prevent="submit">
                     <div>
                         <label for="identifier" class="block text-sm font-medium text-slate-200">
-                            Email or Student ID (NIM)
+                            Email or Student ID (NIM / NRP)
                         </label>
                         <input
                             id="identifier"
@@ -83,7 +133,8 @@ function submit(): void {
                     <button
                         type="submit"
                         :disabled="form.processing"
-                        class="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60"
+                        :class="ssoEnabled ? 'border border-slate-700 bg-slate-800 hover:bg-slate-700' : 'bg-indigo-600 hover:bg-indigo-500'"
                     >
                         <Lock class="h-4 w-4" />
                         {{ form.processing ? 'Signing in...' : 'Sign in' }}
@@ -92,7 +143,7 @@ function submit(): void {
             </div>
 
             <p class="mt-6 text-center text-xs text-slate-500">
-                Accounts are managed by your lecturer. Contact lab staff if you need a password reset.
+                Accounts are managed via Poltera SSO or your course lecturer.
             </p>
         </div>
     </div>
