@@ -1,0 +1,534 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
+import axios from 'axios';
+import {
+    ArrowLeft,
+    Check,
+    Clock,
+    Copy,
+    Play,
+    RotateCcw,
+    Send,
+    Terminal,
+} from 'lucide-vue-next';
+import MarkdownMath from '@/Components/MarkdownMath.vue';
+import MonacoCodeEditor from '@/Components/MonacoCodeEditor.vue';
+import type { LanguageItem } from '@/types';
+
+interface SampleCase {
+    index: number;
+    name: string;
+    input: string;
+    output: string;
+}
+
+interface SubtaskResultDto {
+    subtask_id: number;
+    name: string;
+    points: number;
+    earned_points: number;
+    is_sample: boolean;
+    verdict: string;
+    max_time_ms: number | null;
+    max_memory_kb: number | null;
+    cases: Array<{ name: string; verdict: string; time_ms: number; memory_kb: number }>;
+}
+
+interface StudentSubmissionDto {
+    id: number;
+    problem_id: number;
+    language_name: string | null;
+    status: string;
+    verdict: string;
+    total_score: number | null;
+    max_time_ms: number | null;
+    max_memory_kb: number | null;
+    compile_output: string | null;
+    submitted_human: string | null;
+    feedback_restricted: boolean;
+    subtasks: SubtaskResultDto[];
+}
+
+const props = defineProps<{
+    session: {
+        id: number;
+        title: string;
+        mode: string;
+        mode_label: string;
+        ends_at: string;
+        is_accepting_submissions: boolean;
+        allow_custom_run: boolean;
+        submission_cooldown_sec: number;
+        max_submissions_per_problem: number | null;
+        problems: Array<{ id: number; label: string; title: string }>;
+    };
+    problem: {
+        id: number;
+        label: string;
+        title: string;
+        statement_md: string;
+        input_format_md: string | null;
+        output_format_md: string | null;
+        constraints_md: string | null;
+        time_limit_ms: number;
+        memory_limit_kb: number;
+        starter_code: string | null;
+        samples: SampleCase[];
+        subtasks: Array<{ name: string; points: number }>;
+    };
+    languages: LanguageItem[];
+    initialCode: string;
+    initialLanguageId: number;
+    submissions: StudentSubmissionDto[];
+}>();
+
+const leftTab = ref<'statement' | 'submissions'>('statement');
+const bottomTab = ref<'custom' | 'verdict'>(props.session.allow_custom_run ? 'custom' : 'verdict');
+
+const selectedLanguageId = ref<number>(props.initialLanguageId);
+const code = ref<string>(props.initialCode);
+const customInput = ref<string>(props.problem.samples[0]?.input ?? '');
+
+const runningCustom = ref(false);
+const customOutput = ref<{
+    verdict: string;
+    status_description: string;
+    stdout: string;
+    stderr: string;
+    compile_output: string;
+    time_ms: number | null;
+    memory_kb: number | null;
+} | null>(null);
+const actionError = ref<string | null>(null);
+
+const submitting = ref(false);
+const submissionList = ref<StudentSubmissionDto[]>([...props.submissions]);
+const copiedIndex = ref<number | null>(null);
+
+const selectedLanguage = computed(() =>
+    props.languages.find((l) => l.id === selectedLanguageId.value) ?? props.languages[0]
+);
+
+const latestSubmission = computed(() => submissionList.value[0] ?? null);
+
+// Live countdown timer
+const countdown = ref('');
+let clockTimer: number | null = null;
+let pollTimer: number | null = null;
+
+function updateCountdown(): void {
+    const diff = new Date(props.session.ends_at).getTime() - Date.now();
+    if (diff <= 0) {
+        countdown.value = '00:00:00';
+        return;
+    }
+    const hrs = Math.floor(diff / 3600000);
+    const mins = Math.floor((diff % 3600000) / 60000);
+    const secs = Math.floor((diff % 60000) / 1000);
+    countdown.value = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function hasPendingSubmissions(): boolean {
+    return submissionList.value.some((s) => s.status === 'queued' || s.status === 'judging');
+}
+
+async function pollSubmissions(): Promise<void> {
+    if (!hasPendingSubmissions()) {
+        return;
+    }
+    try {
+        const { data } = await axios.get(
+            route('student.ide.submissions', [props.session.id, props.problem.id])
+        );
+        submissionList.value = data.submissions ?? [];
+    } catch {
+        // ignore transient polling errors
+    }
+}
+
+onMounted(() => {
+    updateCountdown();
+    clockTimer = window.setInterval(updateCountdown, 1000);
+    pollTimer = window.setInterval(pollSubmissions, 2000);
+});
+
+onBeforeUnmount(() => {
+    if (clockTimer) window.clearInterval(clockTimer);
+    if (pollTimer) window.clearInterval(pollTimer);
+});
+
+function resetToStarter(): void {
+    if (!confirm('Reset editor to the starter code template?')) {
+        return;
+    }
+    code.value = props.problem.starter_code || selectedLanguage.value?.starter_template || '';
+}
+
+function copySample(sample: SampleCase): void {
+    navigator.clipboard?.writeText(sample.input);
+    customInput.value = sample.input;
+    copiedIndex.value = sample.index;
+    window.setTimeout(() => (copiedIndex.value = null), 1500);
+}
+
+async function runCustom(): Promise<void> {
+    actionError.value = null;
+    runningCustom.value = true;
+    bottomTab.value = 'custom';
+    try {
+        const { data } = await axios.post(
+            route('student.ide.run', [props.session.id, props.problem.id]),
+            {
+                language_id: selectedLanguageId.value,
+                source_code: code.value,
+                stdin: customInput.value,
+            }
+        );
+        customOutput.value = data;
+    } catch (err: unknown) {
+        if (axios.isAxiosError(err)) {
+            actionError.value = (err.response?.data as { message?: string })?.message ?? 'Custom execution failed.';
+        } else {
+            actionError.value = 'Custom execution failed.';
+        }
+    } finally {
+        runningCustom.value = false;
+    }
+}
+
+async function submitSolution(): Promise<void> {
+    actionError.value = null;
+    submitting.value = true;
+    bottomTab.value = 'verdict';
+    try {
+        const { data } = await axios.post(
+            route('student.ide.submit', [props.session.id, props.problem.id]),
+            {
+                language_id: selectedLanguageId.value,
+                source_code: code.value,
+            }
+        );
+        if (data.submission) {
+            submissionList.value = [data.submission, ...submissionList.value];
+        }
+    } catch (err: unknown) {
+        if (axios.isAxiosError(err)) {
+            actionError.value = (err.response?.data as { message?: string })?.message ?? 'Submission rejected.';
+        } else {
+            actionError.value = 'Submission rejected.';
+        }
+    } finally {
+        submitting.value = false;
+    }
+}
+
+function verdictClass(verdict: string): string {
+    switch (verdict) {
+        case 'AC':
+            return 'bg-emerald-500/20 text-emerald-300';
+        case 'PA':
+            return 'bg-amber-500/20 text-amber-300';
+        case 'SUBMITTED':
+            return 'bg-indigo-500/20 text-indigo-300';
+        case 'PENDING':
+            return 'bg-sky-500/20 text-sky-300';
+        case 'CE':
+            return 'bg-purple-500/20 text-purple-300';
+        default:
+            return 'bg-rose-500/20 text-rose-300';
+    }
+}
+</script>
+
+<template>
+    <Head :title="`${problem.label}. ${problem.title}`" />
+
+    <div class="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+        <!-- Top IDE Toolbar -->
+        <header class="flex h-13 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4">
+            <div class="flex items-center gap-3">
+                <Link
+                    :href="route('student.sessions.show', session.id)"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:text-white"
+                >
+                    <ArrowLeft class="h-3.5 w-3.5" />
+                    {{ session.title }}
+                </Link>
+
+                <div class="hidden items-center gap-1 sm:flex">
+                    <Link
+                        v-for="p in session.problems"
+                        :key="p.id"
+                        :href="route('student.ide.solve', [session.id, p.id])"
+                        class="rounded px-2.5 py-1 font-mono text-xs font-semibold transition"
+                        :class="p.id === problem.id ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
+                    >
+                        {{ p.label }}
+                    </Link>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-3 py-1 font-mono text-xs text-indigo-300">
+                    <Clock class="h-3.5 w-3.5" />
+                    {{ countdown }}
+                </span>
+
+                <select
+                    v-model="selectedLanguageId"
+                    class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                >
+                    <option v-for="lang in languages" :key="lang.id" :value="lang.id">
+                        {{ lang.name }}
+                    </option>
+                </select>
+
+                <button
+                    type="button"
+                    title="Reset to starter code"
+                    class="rounded-lg border border-slate-700 bg-slate-950 p-1.5 text-slate-400 hover:text-white"
+                    @click="resetToStarter"
+                >
+                    <RotateCcw class="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                    v-if="session.allow_custom_run"
+                    type="button"
+                    :disabled="runningCustom"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+                    @click="runCustom"
+                >
+                    <Play class="h-3.5 w-3.5 text-emerald-400" />
+                    {{ runningCustom ? 'Running...' : 'Run Code' }}
+                </button>
+
+                <button
+                    type="button"
+                    :disabled="submitting || !session.is_accepting_submissions"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    @click="submitSolution"
+                >
+                    <Send class="h-3.5 w-3.5" />
+                    {{ submitting ? 'Submitting...' : 'Submit' }}
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Split Workspace -->
+        <div class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
+            <!-- Left Pane: Problem Statement & Submissions -->
+            <div class="flex min-h-0 flex-col border-r border-slate-800 bg-slate-950 lg:col-span-5">
+                <div class="flex border-b border-slate-800 bg-slate-900/50 px-4">
+                    <button
+                        type="button"
+                        class="border-b-2 px-3 py-2.5 text-xs font-semibold transition"
+                        :class="leftTab === 'statement' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'"
+                        @click="leftTab = 'statement'"
+                    >
+                        Problem {{ problem.label }}
+                    </button>
+                    <button
+                        type="button"
+                        class="border-b-2 px-3 py-2.5 text-xs font-semibold transition"
+                        :class="leftTab === 'submissions' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400 hover:text-slate-200'"
+                        @click="leftTab = 'submissions'"
+                    >
+                        My Submissions ({{ submissionList.length }})
+                    </button>
+                </div>
+
+                <div v-if="leftTab === 'statement'" class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+                    <div>
+                        <h1 class="text-xl font-bold text-white">{{ problem.label }}. {{ problem.title }}</h1>
+                        <p class="mt-1 font-mono text-xs text-slate-400">
+                            Time Limit: {{ (problem.time_limit_ms / 1000).toFixed(2) }} s · Memory Limit: {{ Math.round(problem.memory_limit_kb / 1024) }} MB
+                        </p>
+                    </div>
+
+                    <MarkdownMath :content="problem.statement_md" />
+
+                    <div v-if="problem.input_format_md">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Input Format</h2>
+                        <div class="mt-1.5"><MarkdownMath :content="problem.input_format_md" /></div>
+                    </div>
+
+                    <div v-if="problem.output_format_md">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Output Format</h2>
+                        <div class="mt-1.5"><MarkdownMath :content="problem.output_format_md" /></div>
+                    </div>
+
+                    <div v-if="problem.constraints_md">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Constraints & Subtasks</h2>
+                        <div class="mt-1.5"><MarkdownMath :content="problem.constraints_md" /></div>
+                    </div>
+
+                    <div v-if="problem.samples.length > 0" class="space-y-3 border-t border-slate-800 pt-4">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Sample Cases</h2>
+                        <div v-for="sc in problem.samples" :key="sc.index" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[11px] font-semibold text-slate-400">Input {{ sc.index }}</span>
+                                    <button
+                                        type="button"
+                                        class="inline-flex items-center gap-1 text-[11px] text-indigo-400 hover:text-indigo-300"
+                                        @click="copySample(sc)"
+                                    >
+                                        <Check v-if="copiedIndex === sc.index" class="h-3 w-3" />
+                                        <Copy v-else class="h-3 w-3" />
+                                        {{ copiedIndex === sc.index ? 'Loaded' : 'Use' }}
+                                    </button>
+                                </div>
+                                <pre class="mt-1.5 overflow-x-auto font-mono text-xs text-slate-200">{{ sc.input }}</pre>
+                            </div>
+                            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+                                <span class="text-[11px] font-semibold text-slate-400">Output {{ sc.index }}</span>
+                                <pre class="mt-1.5 overflow-x-auto font-mono text-xs text-emerald-300">{{ sc.output }}</pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Submissions Tab -->
+                <div v-else class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+                    <div v-if="submissionList.length === 0" class="py-10 text-center text-xs text-slate-500">
+                        You haven't submitted a solution for this problem yet.
+                    </div>
+
+                    <div
+                        v-for="sub in submissionList"
+                        :key="sub.id"
+                        class="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs"
+                    >
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-slate-400">#{{ sub.id }} · {{ sub.language_name }}</span>
+                            <span class="rounded px-2 py-0.5 font-mono font-semibold" :class="verdictClass(sub.verdict)">
+                                {{ sub.verdict }}{{ sub.total_score !== null ? ` · ${sub.total_score} pts` : '' }}
+                            </span>
+                        </div>
+                        <p class="mt-1 text-[11px] text-slate-500">
+                            {{ sub.submitted_human }}
+                            <span v-if="sub.max_time_ms !== null"> · {{ sub.max_time_ms }} ms</span>
+                        </p>
+
+                        <div v-if="sub.subtasks.length > 0" class="mt-3 space-y-1.5">
+                            <div
+                                v-for="st in sub.subtasks"
+                                :key="st.subtask_id"
+                                class="flex items-center justify-between rounded-lg bg-slate-950 px-3 py-1.5 font-mono text-[11px]"
+                            >
+                                <span class="text-slate-300">{{ st.name }}</span>
+                                <div class="flex items-center gap-2">
+                                    <span v-if="!st.is_sample" class="text-slate-400">{{ st.earned_points }}/{{ st.points }}</span>
+                                    <span class="rounded px-1.5 py-0.5 font-semibold" :class="verdictClass(st.verdict)">
+                                        {{ st.verdict }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <pre
+                            v-if="sub.compile_output"
+                            class="mt-3 overflow-x-auto rounded-lg border border-purple-500/30 bg-purple-950/30 p-2.5 font-mono text-[11px] text-purple-200"
+                        >{{ sub.compile_output }}</pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Pane: Monaco Editor + Bottom Console/Verdict Drawer -->
+            <div class="flex min-h-0 flex-col lg:col-span-7">
+                <div class="min-h-0 flex-1 bg-[#1e1e1e]">
+                    <MonacoCodeEditor
+                        v-model="code"
+                        :language="selectedLanguage?.monaco_language ?? 'cpp'"
+                    />
+                </div>
+
+                <!-- Bottom Drawer -->
+                <div class="flex h-60 shrink-0 flex-col border-t border-slate-800 bg-slate-900/90">
+                    <div class="flex items-center justify-between border-b border-slate-800 px-4">
+                        <div class="flex gap-1">
+                            <button
+                                v-if="session.allow_custom_run"
+                                type="button"
+                                class="border-b-2 px-3 py-2 text-xs font-semibold transition"
+                                :class="bottomTab === 'custom' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400'"
+                                @click="bottomTab = 'custom'"
+                            >
+                                <Terminal class="mr-1 inline h-3.5 w-3.5" />
+                                Custom Input Runner
+                            </button>
+                            <button
+                                type="button"
+                                class="border-b-2 px-3 py-2 text-xs font-semibold transition"
+                                :class="bottomTab === 'verdict' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400'"
+                                @click="bottomTab = 'verdict'"
+                            >
+                                Latest Verdict
+                            </button>
+                        </div>
+
+                        <p v-if="actionError" class="text-xs text-rose-400">{{ actionError }}</p>
+                    </div>
+
+                    <div v-if="bottomTab === 'custom' && session.allow_custom_run" class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 sm:grid-cols-2">
+                        <div class="flex flex-col">
+                            <label class="text-[11px] font-semibold text-slate-400">Standard Input (stdin)</label>
+                            <textarea
+                                v-model="customInput"
+                                class="mt-1 min-h-0 flex-1 rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+                            />
+                        </div>
+
+                        <div class="flex flex-col">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-slate-400">Output</span>
+                                <span v-if="customOutput" class="font-mono text-[11px] text-slate-400">
+                                    {{ customOutput.status_description }} · {{ customOutput.time_ms ?? 0 }} ms
+                                </span>
+                            </div>
+                            <pre class="mt-1 min-h-0 flex-1 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-emerald-300">{{
+                                customOutput
+                                    ? (customOutput.compile_output || customOutput.stderr || customOutput.stdout || '(empty output)')
+                                    : 'Click "Run Code" to test your program against custom input.'
+                            }}</pre>
+                        </div>
+                    </div>
+
+                    <div v-else class="min-h-0 flex-1 overflow-y-auto p-4 text-xs">
+                        <div v-if="!latestSubmission" class="text-slate-500">
+                            Click <strong>Submit</strong> to evaluate your solution across all subtasks.
+                        </div>
+                        <div v-else class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="font-semibold text-white">Submission #{{ latestSubmission.id }}</span>
+                                <span class="rounded px-2.5 py-0.5 font-mono font-semibold" :class="verdictClass(latestSubmission.verdict)">
+                                    {{ latestSubmission.verdict }}{{ latestSubmission.total_score !== null ? ` (${latestSubmission.total_score} pts)` : '' }}
+                                </span>
+                            </div>
+
+                            <div v-if="latestSubmission.subtasks.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <div
+                                    v-for="st in latestSubmission.subtasks"
+                                    :key="st.subtask_id"
+                                    class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-[11px]"
+                                >
+                                    <span class="truncate text-slate-300">{{ st.name }}</span>
+                                    <span class="rounded px-1.5 py-0.5 font-semibold" :class="verdictClass(st.verdict)">
+                                        {{ st.verdict }}{{ !st.is_sample ? ` ${st.earned_points}/${st.points}` : '' }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <pre
+                                v-if="latestSubmission.compile_output"
+                                class="overflow-x-auto rounded-lg border border-purple-500/30 bg-purple-950/30 p-3 font-mono text-[11px] text-purple-200"
+                            >{{ latestSubmission.compile_output }}</pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>

@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+@import 'katex/dist/katex.min.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+@source '../**/*.ts';
+@source '../**/*.vue';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+.prose-amoj {
+    color: rgb(226 232 240);
+    font-size: 0.9375rem;
+    line-height: 1.7;
+}
+
+.prose-amoj p {
+    margin-bottom: 0.85rem;
+}
+
+.prose-amoj p:last-child {
+    margin-bottom: 0;
+}
+
+.prose-amoj h1,
+.prose-amoj h2,
+.prose-amoj h3 {
+    color: rgb(255 255 255);
+    font-weight: 600;
+    margin-top: 1.25rem;
+    margin-bottom: 0.5rem;
+}
+
+.prose-amoj ul,
+.prose-amoj ol {
+    margin-bottom: 0.85rem;
+    padding-left: 1.35rem;
+}
+
+.prose-amoj ul {
+    list-style-type: disc;
+}
+
+.prose-amoj ol {
+    list-style-type: decimal;
+}
+
+.prose-amoj li {
+    margin-bottom: 0.3rem;
+}
+
+.prose-amoj code {
+    background-color: rgb(15 23 42);
+    border: 1px solid rgb(30 41 59);
+    border-radius: 0.375rem;
+    color: rgb(165 180 252);
+    font-size: 0.85em;
+    padding: 0.12rem 0.35rem;
+}
+
+.prose-amoj pre {
+    background-color: rgb(2 6 23);
+    border: 1px solid rgb(30 41 59);
+    border-radius: 0.75rem;
+    margin: 1rem 0;
+    overflow-x: auto;
+    padding: 0.85rem 1rem;
+}
+
+.prose-amoj pre code {
+    background: transparent;
+    border: 0;
+    color: rgb(226 232 240);
+    padding: 0;
+}
+
+.prose-amoj strong {
+    color: rgb(255 255 255);
+    font-weight: 600;
+}
+
+.prose-amoj .katex-display {
+    margin: 1rem 0;
+    overflow-x: auto;
+    padding: 0.25rem 0;
+}

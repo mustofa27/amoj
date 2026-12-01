@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { Head, useForm } from '@inertiajs/vue3';
+import { Lock, Terminal } from 'lucide-vue-next';
+
+const form = useForm({
+    identifier: '',
+    password: '',
+    remember: false,
+});
+
+function submit(): void {
+    form.post(route('login.store'), {
+        onFinish: () => form.reset('password'),
+    });
+}
+</script>
+
+<template>
+    <Head title="Sign In" />
+
+    <div class="flex min-h-screen flex-col justify-center bg-slate-950 px-4 py-12 sm:px-6 lg:px-8">
+        <div class="sm:mx-auto sm:w-full sm:max-w-md">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600/20 text-indigo-400 ring-1 ring-indigo-500/40">
+                <Terminal class="h-6 w-6" />
+            </div>
+            <h1 class="mt-4 text-center text-2xl font-bold tracking-tight text-white">
+                AMOJ Online Judge
+            </h1>
+            <p class="mt-1.5 text-center text-sm text-slate-400">
+                Informatics Engineering Lab Practicum & Exam Platform
+            </p>
+        </div>
+
+        <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl shadow-black/40">
+                <form class="space-y-5" @submit.prevent="submit">
+                    <div>
+                        <label for="identifier" class="block text-sm font-medium text-slate-200">
+                            Email or Student ID (NIM)
+                        </label>
+                        <input
+                            id="identifier"
+                            v-model="form.identifier"
+                            type="text"
+                            autocomplete="username"
+                            required
+                            placeholder="e.g. 25010101 or lecturer@amoj.local"
+                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none"
+                        />
+                        <p v-if="form.errors.identifier" class="mt-1.5 text-xs text-rose-400">
+                            {{ form.errors.identifier }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-slate-200">
+                            Password
+                        </label>
+                        <input
+                            id="password"
+                            v-model="form.password"
+                            type="password"
+                            autocomplete="current-password"
+                            required
+                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none"
+                        />
+                        <p v-if="form.errors.password" class="mt-1.5 text-xs text-rose-400">
+                            {{ form.errors.password }}
+                        </p>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2 text-sm text-slate-300">
+                            <input
+                                v-model="form.remember"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-500 focus:ring-indigo-500/40"
+                            />
+                            Remember this device
+                        </label>
+                    </div>
+
+                    <button
+                        type="submit"
+                        :disabled="form.processing"
+                        class="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        <Lock class="h-4 w-4" />
+                        {{ form.processing ? 'Signing in...' : 'Sign in' }}
+                    </button>
+                </form>
+            </div>
+
+            <p class="mt-6 text-center text-xs text-slate-500">
+                Accounts are managed by your lecturer. Contact lab staff if you need a password reset.
+            </p>
+        </div>
+    </div>
+</template>
