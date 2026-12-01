@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Student;
 
 use App\Enums\FeedbackPolicy;
 use App\Http\Controllers\Controller;
+use App\Models\Classroom;
 use App\Models\LabSession;
 use App\Services\Sessions\SessionAccessGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,9 +19,13 @@ class StudentSessionController extends Controller
     {
         $user = $request->user();
 
-        $classroomIds = $user->classrooms()
+        $enrolledClassrooms = $user->classrooms()
             ->wherePivot('role', 'student')
-            ->pluck('classrooms.id');
+            ->with(['course:id,code,name', 'lecturer:id,name'])
+            ->orderByDesc('class_enrollments.created_at')
+            ->get();
+
+        $classroomIds = $enrolledClassrooms->pluck('id');
 
         $sessions = LabSession::query()
             ->whereIn('classroom_id', $classroomIds)
@@ -51,8 +57,53 @@ class StudentSessionController extends Controller
             });
 
         return Inertia::render('Student/Sessions/Index', [
+            'enrolledClasses' => $enrolledClassrooms->map(fn (Classroom $c) => [
+                'id' => $c->id,
+                'course_code' => $c->course->code,
+                'course_name' => $c->course->name,
+                'name' => $c->name,
+                'semester' => $c->semester,
+                'lecturer_name' => $c->lecturer->name,
+            ])->values(),
             'sessions' => $sessions,
         ]);
+    }
+
+    public function joinClass(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'join_code' => ['required', 'string', 'max:16'],
+        ]);
+
+        $code = strtoupper(trim($validated['join_code']));
+
+        $classroom = Classroom::query()
+            ->with('course:id,code,name')
+            ->where('join_code', $code)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $classroom) {
+            throw ValidationException::withMessages([
+                'join_code' => 'Invalid or inactive class join code. Double-check with your lecturer.',
+            ]);
+        }
+
+        $user = $request->user();
+
+        if ($classroom->hasStudent($user)) {
+            return redirect()
+                ->route('student.sessions.index')
+                ->with('success', "You are already enrolled in {$classroom->course->code} — {$classroom->name}.");
+        }
+
+        $classroom->members()->syncWithoutDetaching([
+            $user->id => ['role' => 'student'],
+        ]);
+
+        return redirect()
+            ->route('student.sessions.index')
+            ->with('success', "Successfully joined {$classroom->course->code} — {$classroom->course->name} ({$classroom->name}).");
     }
 
     public function showCheckIn(Request $request, LabSession $session, SessionAccessGuard $guard): Response|RedirectResponse

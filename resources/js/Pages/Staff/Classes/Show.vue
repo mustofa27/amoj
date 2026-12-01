@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, CalendarPlus, Lock, Trash2, Upload, UserPlus } from 'lucide-vue-next';
+import { ArrowLeft, CalendarPlus, Check, Copy, Lock, RefreshCw, Trash2, Upload, UserPlus } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 interface MemberItem {
@@ -99,6 +99,20 @@ function removeMember(userId: number, name: string): void {
         preserveScroll: true,
     });
 }
+
+const copiedCode = ref(false);
+function copyJoinCode(): void {
+    navigator.clipboard?.writeText(props.classroom.join_code);
+    copiedCode.value = true;
+    window.setTimeout(() => (copiedCode.value = false), 1500);
+}
+
+function regenerateJoinCode(): void {
+    if (!confirm('Generate a new Join Code? The old code will stop working immediately.')) {
+        return;
+    }
+    router.post(route('staff.classes.join-code.regenerate', props.classroom.id), {}, { preserveScroll: true });
+}
 </script>
 
 <template>
@@ -118,9 +132,31 @@ function removeMember(userId: number, name: string): void {
                         <h1 class="text-2xl font-bold tracking-tight text-white">
                             {{ classroom.course_code }} — {{ classroom.course_name }} ({{ classroom.name }})
                         </h1>
-                        <p class="text-xs text-slate-400">
-                            {{ classroom.semester }} · Join Code: <span class="font-mono text-indigo-300">{{ classroom.join_code }}</span>
-                        </p>
+                        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span>{{ classroom.semester }}</span>
+                            <span>·</span>
+                            <span>Join Code:</span>
+                            <button
+                                type="button"
+                                class="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 font-mono font-semibold tracking-wider text-indigo-300 transition hover:bg-indigo-500/20"
+                                title="Click to copy join code"
+                                @click="copyJoinCode"
+                            >
+                                {{ classroom.join_code }}
+                                <Check v-if="copiedCode" class="h-3 w-3 text-emerald-400" />
+                                <Copy v-else class="h-3 w-3" />
+                            </button>
+                            <button
+                                v-if="canManageStaff"
+                                type="button"
+                                class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                                title="Rotate join code"
+                                @click="regenerateJoinCode"
+                            >
+                                <RefreshCw class="h-3 w-3" />
+                                Rotate
+                            </button>
+                        </div>
                     </div>
                 </div>
 

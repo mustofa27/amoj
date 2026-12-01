@@ -219,4 +219,17 @@ class ClassroomController extends Controller
 
         return back()->with('success', "Removed {$user->name} from {$classroom->name}.");
     }
+
+    public function regenerateJoinCode(Request $request, Classroom $classroom): RedirectResponse
+    {
+        abort_unless($request->user()->isLecturer(), 403);
+
+        do {
+            $newCode = strtoupper(Str::random(8));
+        } while (Classroom::where('join_code', $newCode)->exists());
+
+        $classroom->update(['join_code' => $newCode]);
+
+        return back()->with('success', "Join code rotated to {$newCode}.");
+    }
 }

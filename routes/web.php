@@ -37,6 +37,7 @@ Route::middleware('auth')->group(function () {
     // Student Lab & Exam Workspace
     Route::middleware('role:student')->prefix('student')->name('student.')->group(function () {
         Route::get('/sessions', [StudentSessionController::class, 'index'])->name('sessions.index');
+        Route::post('/classes/join', [StudentSessionController::class, 'joinClass'])->middleware('throttle:15,1')->name('classes.join');
         Route::get('/sessions/{session}/checkin', [StudentSessionController::class, 'showCheckIn'])->name('sessions.checkin');
         Route::post('/sessions/{session}/checkin', [StudentSessionController::class, 'storeCheckIn'])->name('sessions.checkin.store');
         Route::get('/sessions/{session}', [StudentSessionController::class, 'show'])->name('sessions.show');
@@ -75,6 +76,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/classes/{classroom}', [ClassroomController::class, 'show'])->name('classes.show');
         Route::post('/classes/{classroom}/members', [ClassroomController::class, 'enrollMember'])->name('classes.members.store');
         Route::post('/classes/{classroom}/students/csv', [ClassroomController::class, 'importStudentsCsv'])->name('classes.students.csv');
+        Route::post('/classes/{classroom}/join-code/regenerate', [ClassroomController::class, 'regenerateJoinCode'])->name('classes.join-code.regenerate');
         Route::delete('/classes/{classroom}/members/{user}', [ClassroomController::class, 'removeMember'])->name('classes.members.destroy');
 
         Route::get('/classes/{classroom}/sessions/create', [LabSessionController::class, 'create'])->name('sessions.create');
