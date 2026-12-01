@@ -4,25 +4,20 @@ RUN apk add --no-cache \
     bash \
     curl \
     git \
-    icu-dev \
-    libpq-dev \
-    libzip-dev \
-    oniguruma-dev \
     unzip \
-    zip \
-    $PHPIZE_DEPS \
-    && docker-php-ext-install -j$(nproc) \
-        bcmath \
-        intl \
-        opcache \
-        pcntl \
-        pdo \
-        pdo_pgsql \
-        sockets \
-        zip \
-    && pecl install redis \
-    && docker-php-ext-enable redis \
-    && apk del $PHPIZE_DEPS
+    zip
+
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+
+RUN install-php-extensions \
+    bcmath \
+    intl \
+    opcache \
+    pcntl \
+    pdo_pgsql \
+    redis \
+    sockets \
+    zip
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-amoj.ini
