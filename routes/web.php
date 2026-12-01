@@ -82,8 +82,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/classes/{classroom}/sessions/create', [LabSessionController::class, 'create'])->name('sessions.create');
         Route::post('/classes/{classroom}/sessions', [LabSessionController::class, 'store'])->name('sessions.store');
         Route::get('/sessions/{session}', [LabSessionController::class, 'show'])->name('sessions.show');
+        Route::get('/sessions/{session}/edit', [LabSessionController::class, 'edit'])->name('sessions.edit');
+        Route::put('/sessions/{session}', [LabSessionController::class, 'update'])->name('sessions.update');
+        Route::delete('/sessions/{session}', [LabSessionController::class, 'destroy'])->name('sessions.destroy');
         Route::get('/sessions/{session}/gradebook.csv', [LabSessionController::class, 'exportGradebook'])->name('sessions.gradebook.csv');
         Route::post('/sessions/{session}/problems', [LabSessionController::class, 'attachProblem'])->name('sessions.problems.attach');
+        Route::delete('/sessions/{session}/problems/{problem}', [LabSessionController::class, 'detachProblem'])->name('sessions.problems.detach');
         Route::post('/sessions/{session}/submissions/{submission}/rejudge', [LabSessionController::class, 'rejudgeSubmission'])->name('sessions.submissions.rejudge');
 
         // Plagiarism Workbench & Side-by-Side Diff

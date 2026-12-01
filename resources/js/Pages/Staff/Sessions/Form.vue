@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { watch } from 'vue';
+import { computed, watch } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, CalendarCheck } from 'lucide-vue-next';
+import { ArrowLeft, CalendarCheck, Save } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 interface ProblemChoice {
@@ -14,6 +14,24 @@ interface ProblemChoice {
     total_points: number;
 }
 
+interface EditableSession {
+    id: number;
+    title: string;
+    description: string;
+    mode: 'lab' | 'exam';
+    starts_at: string;
+    ends_at: string;
+    grace_seconds: number;
+    join_pin: string;
+    allowed_ip_cidrs: string;
+    feedback_policy: 'full' | 'subtask_only' | 'sample_only' | 'deferred';
+    allow_custom_run: boolean;
+    submission_cooldown_sec: number;
+    max_submissions_per_problem: number | null;
+    is_published: boolean;
+    problem_ids: number[];
+}
+
 const props = defineProps<{
     classroom: {
         id: number;
@@ -21,8 +39,11 @@ const props = defineProps<{
         name: string;
         semester: string;
     };
+    session: EditableSession | null;
     problems: ProblemChoice[];
 }>();
+
+const isEditing = computed(() => props.session !== null);
 
 const now = new Date();
 const twoHoursLater = new Date(now.getTime() + 2 * 60 * 60 * 1000);
@@ -33,24 +54,28 @@ function toLocalDatetimeInput(date: Date): string {
 }
 
 const form = useForm({
-    title: '',
-    description: '',
-    mode: 'lab' as 'lab' | 'exam',
-    starts_at: toLocalDatetimeInput(now),
-    ends_at: toLocalDatetimeInput(twoHoursLater),
-    grace_seconds: 30,
-    join_pin: '',
-    allowed_ip_cidrs: '',
-    feedback_policy: 'full' as 'full' | 'subtask_only' | 'sample_only' | 'deferred',
-    allow_custom_run: true,
-    submission_cooldown_sec: 5,
-    max_submissions_per_problem: null as number | null,
-    problem_ids: [] as number[],
+    title: props.session?.title ?? '',
+    description: props.session?.description ?? '',
+    mode: (props.session?.mode ?? 'lab') as 'lab' | 'exam',
+    starts_at: props.session?.starts_at ?? toLocalDatetimeInput(now),
+    ends_at: props.session?.ends_at ?? toLocalDatetimeInput(twoHoursLater),
+    grace_seconds: props.session?.grace_seconds ?? 30,
+    join_pin: props.session?.join_pin ?? '',
+    allowed_ip_cidrs: props.session?.allowed_ip_cidrs ?? '',
+    feedback_policy: (props.session?.feedback_policy ?? 'full') as 'full' | 'subtask_only' | 'sample_only' | 'deferred',
+    allow_custom_run: props.session?.allow_custom_run ?? true,
+    submission_cooldown_sec: props.session?.submission_cooldown_sec ?? 5,
+    max_submissions_per_problem: props.session?.max_submissions_per_problem ?? (null as number | null),
+    is_published: props.session?.is_published ?? true,
+    problem_ids: [...(props.session?.problem_ids ?? [])] as number[],
 });
 
 watch(
     () => form.mode,
     (mode) => {
+        if (isEditing.value) {
+            return;
+        }
         if (mode === 'exam') {
             form.feedback_policy = 'sample_only';
             form.allow_custom_run = false;
@@ -67,24 +92,30 @@ watch(
 );
 
 function submit(): void {
-    form.post(route('staff.sessions.store', props.classroom.id));
+    if (isEditing.value && props.session) {
+        form.put(route('staff.sessions.update', props.session.id));
+    } else {
+        form.post(route('staff.sessions.store', props.classroom.id));
+    }
 }
 </script>
 
 <template>
-    <Head title="New Lab or Exam Session" />
+    <Head :title="isEditing ? `Edit ${session?.title}` : 'New Lab or Exam Session'" />
 
     <AppLayout>
         <div class="mx-auto max-w-4xl space-y-6">
             <div class="flex items-center gap-3">
                 <Link
-                    :href="route('staff.classes.show', classroom.id)"
+                    :href="isEditing && session ? route('staff.sessions.show', session.id) : route('staff.classes.show', classroom.id)"
                     class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:text-white"
                 >
                     <ArrowLeft class="h-4 w-4" />
                 </Link>
                 <div>
-                    <h1 class="text-2xl font-bold tracking-tight text-white">Schedule Lab or Exam Session</h1>
+                    <h1 class="text-2xl font-bold tracking-tight text-white">
+                        {{ isEditing ? 'Edit Lab / Exam Session' : 'Schedule Lab or Exam Session' }}
+                    </h1>
                     <p class="text-xs text-slate-400">
                         {{ classroom.course_code }} · {{ classroom.name }} ({{ classroom.semester }})
                     </p>
@@ -124,6 +155,17 @@ function submit(): void {
                             placeholder="e.g. Week 3 Practicum: Loops & Arrays"
                             class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                         />
+                        <p v-if="form.errors.title" class="mt-1 text-xs text-rose-400">{{ form.errors.title }}</p>
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-medium text-slate-300">Instructions / Description (optional)</label>
+                        <textarea
+                            v-model="form.description"
+                            rows="2"
+                            placeholder="Brief notes or rules for students..."
+                            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                        />
                     </div>
 
                     <div>
@@ -134,6 +176,7 @@ function submit(): void {
                             required
                             class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                         />
+                        <p v-if="form.errors.starts_at" class="mt-1 text-xs text-rose-400">{{ form.errors.starts_at }}</p>
                     </div>
 
                     <div>
@@ -144,6 +187,7 @@ function submit(): void {
                             required
                             class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
                         />
+                        <p v-if="form.errors.ends_at" class="mt-1 text-xs text-rose-400">{{ form.errors.ends_at }}</p>
                     </div>
 
                     <div>
@@ -179,43 +223,64 @@ function submit(): void {
                         </select>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-3 gap-2">
                         <div>
-                            <label class="block text-xs font-medium text-slate-300">Cooldown (sec)</label>
+                            <label class="block text-xs font-medium text-slate-300">Cooldown (s)</label>
                             <input
                                 v-model.number="form.submission_cooldown_sec"
                                 type="number"
                                 min="0"
                                 max="300"
-                                class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white"
+                                class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-sm text-white"
                             />
                         </div>
                         <div>
-                            <label class="block text-xs font-medium text-slate-300">Max Tries / Problem</label>
+                            <label class="block text-xs font-medium text-slate-300">Grace (s)</label>
+                            <input
+                                v-model.number="form.grace_seconds"
+                                type="number"
+                                min="0"
+                                max="600"
+                                class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-sm text-white"
+                            />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300">Max Tries</label>
                             <input
                                 v-model.number="form.max_submissions_per_problem"
                                 type="number"
                                 min="1"
                                 max="200"
-                                placeholder="Unlimited"
-                                class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white"
+                                placeholder="∞"
+                                class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-sm text-white"
                             />
                         </div>
                     </div>
 
-                    <label class="flex items-center gap-2 text-xs text-slate-300 sm:col-span-2">
-                        <input
-                            v-model="form.allow_custom_run"
-                            type="checkbox"
-                            class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-500"
-                        />
-                        Allow students to run custom test inputs in the IDE ("Run Code")
-                    </label>
+                    <div class="flex flex-wrap gap-6 sm:col-span-2">
+                        <label class="flex items-center gap-2 text-xs text-slate-300">
+                            <input
+                                v-model="form.allow_custom_run"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-500"
+                            />
+                            Allow students to run custom test inputs ("Run Code")
+                        </label>
+
+                        <label v-if="isEditing" class="flex items-center gap-2 text-xs text-slate-300">
+                            <input
+                                v-model="form.is_published"
+                                type="checkbox"
+                                class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-500"
+                            />
+                            Published (visible to enrolled students)
+                        </label>
+                    </div>
                 </div>
 
                 <div class="border-t border-slate-800 pt-5">
-                    <h2 class="text-sm font-semibold text-white">Attach Problems from Problem Bank</h2>
-                    <p class="mt-0.5 text-xs text-slate-400">Selected problems will be labeled A, B, C... in order.</p>
+                    <h2 class="text-sm font-semibold text-white">Attached Problems from Problem Bank</h2>
+                    <p class="mt-0.5 text-xs text-slate-400">Checked problems are included in this session (labeled A, B, C...).</p>
 
                     <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <label
@@ -247,7 +312,7 @@ function submit(): void {
 
                 <div class="flex justify-end gap-3 border-t border-slate-800 pt-4">
                     <Link
-                        :href="route('staff.classes.show', classroom.id)"
+                        :href="isEditing && session ? route('staff.sessions.show', session.id) : route('staff.classes.show', classroom.id)"
                         class="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
                     >
                         Cancel
@@ -255,10 +320,11 @@ function submit(): void {
                     <button
                         type="submit"
                         :disabled="form.processing"
-                        class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+                        class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
                     >
-                        <CalendarCheck class="h-4 w-4" />
-                        Create Session
+                        <Save v-if="isEditing" class="h-4 w-4" />
+                        <CalendarCheck v-else class="h-4 w-4" />
+                        {{ form.processing ? 'Saving...' : (isEditing ? 'Save Changes' : 'Create Session') }}
                     </button>
                 </div>
             </form>

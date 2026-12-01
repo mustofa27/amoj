@@ -47,8 +47,153 @@ class LabSessionController extends Controller
                 'name' => $classroom->name,
                 'semester' => $classroom->semester,
             ],
+            'session' => null,
             'problems' => $problems,
         ]);
+    }
+
+    public function edit(Request $request, LabSession $session): Response
+    {
+        abort_unless($request->user()->isLecturer(), 403);
+
+        $session->load(['classroom.course:id,code,name', 'sessionProblems']);
+
+        $problems = Problem::query()
+            ->withSum('subtasks', 'points')
+            ->orderByDesc('is_published')
+            ->orderBy('title')
+            ->get(['id', 'slug', 'title', 'difficulty', 'validation_status', 'is_published'])
+            ->map(fn (Problem $p) => [
+                'id' => $p->id,
+                'slug' => $p->slug,
+                'title' => $p->title,
+                'difficulty' => $p->difficulty->label(),
+                'validation_status' => $p->validation_status->value,
+                'is_published' => $p->is_published,
+                'total_points' => (int) ($p->subtasks_sum_points ?? 100),
+            ]);
+
+        return Inertia::render('Staff/Sessions/Form', [
+            'classroom' => [
+                'id' => $session->classroom->id,
+                'course_code' => $session->classroom->course->code,
+                'name' => $session->classroom->name,
+                'semester' => $session->classroom->semester,
+            ],
+            'session' => [
+                'id' => $session->id,
+                'title' => $session->title,
+                'description' => $session->description ?? '',
+                'mode' => $session->mode->value,
+                'starts_at' => $session->starts_at->format('Y-m-d\TH:i'),
+                'ends_at' => $session->ends_at->format('Y-m-d\TH:i'),
+                'grace_seconds' => $session->grace_seconds,
+                'join_pin' => $session->join_pin ?? '',
+                'allowed_ip_cidrs' => implode(', ', $session->allowed_ip_cidrs ?? []),
+                'feedback_policy' => $session->feedback_policy->value,
+                'allow_custom_run' => $session->allow_custom_run,
+                'submission_cooldown_sec' => $session->submission_cooldown_sec,
+                'max_submissions_per_problem' => $session->max_submissions_per_problem,
+                'is_published' => $session->is_published,
+                'problem_ids' => $session->sessionProblems->pluck('problem_id')->values()->all(),
+            ],
+            'problems' => $problems,
+        ]);
+    }
+
+    public function update(Request $request, LabSession $session): RedirectResponse
+    {
+        abort_unless($request->user()->isLecturer(), 403);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:180'],
+            'description' => ['nullable', 'string'],
+            'mode' => ['required', Rule::enum(SessionMode::class)],
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date', 'after:starts_at'],
+            'grace_seconds' => ['required', 'integer', 'min:0', 'max:600'],
+            'join_pin' => ['nullable', 'string', 'max:24'],
+            'allowed_ip_cidrs' => ['nullable', 'string'],
+            'feedback_policy' => ['required', Rule::enum(FeedbackPolicy::class)],
+            'allow_custom_run' => ['boolean'],
+            'submission_cooldown_sec' => ['required', 'integer', 'min:0', 'max:300'],
+            'max_submissions_per_problem' => ['nullable', 'integer', 'min:1', 'max:200'],
+            'is_published' => ['boolean'],
+            'problem_ids' => ['array'],
+            'problem_ids.*' => ['integer', 'exists:problems,id'],
+        ]);
+
+        $cidrs = array_values(array_filter(array_map(
+            'trim',
+            preg_split('/[\s,]+/', (string) ($validated['allowed_ip_cidrs'] ?? '')) ?: []
+        )));
+
+        $session->update([
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'mode' => $validated['mode'],
+            'starts_at' => $validated['starts_at'],
+            'ends_at' => $validated['ends_at'],
+            'grace_seconds' => $validated['grace_seconds'],
+            'join_pin' => trim((string) ($validated['join_pin'] ?? '')) ?: null,
+            'allowed_ip_cidrs' => $cidrs !== [] ? $cidrs : null,
+            'feedback_policy' => $validated['feedback_policy'],
+            'allow_custom_run' => (bool) ($validated['allow_custom_run'] ?? false),
+            'submission_cooldown_sec' => $validated['submission_cooldown_sec'],
+            'max_submissions_per_problem' => $validated['max_submissions_per_problem'] ?? null,
+            'is_published' => (bool) ($validated['is_published'] ?? true),
+        ]);
+
+        // Sync attached problems while preserving labels for already-attached problems
+        $desiredIds = array_values(array_unique(array_map('intval', $validated['problem_ids'] ?? [])));
+        $session->sessionProblems()->whereNotIn('problem_id', $desiredIds)->delete();
+
+        $existingIds = $session->sessionProblems()->pluck('problem_id')->all();
+        $usedLabels = $session->sessionProblems()->pluck('label')->all();
+        $nextOrder = ((int) $session->sessionProblems()->max('order_index')) + 1;
+
+        foreach ($desiredIds as $problemId) {
+            if (in_array($problemId, $existingIds, true)) {
+                continue;
+            }
+            $problem = Problem::find($problemId);
+            if (! $problem) {
+                continue;
+            }
+            $label = 'A';
+            for ($i = 0; $i < 26; $i++) {
+                $candidate = chr(65 + $i);
+                if (! in_array($candidate, $usedLabels, true)) {
+                    $label = $candidate;
+                    $usedLabels[] = $label;
+                    break;
+                }
+            }
+            $session->sessionProblems()->create([
+                'problem_id' => $problem->id,
+                'label' => $label,
+                'order_index' => $nextOrder++,
+                'max_points' => max(1, $problem->totalPoints() ?: 100),
+            ]);
+        }
+
+        return redirect()
+            ->route('staff.sessions.show', $session)
+            ->with('success', "Session \"{$session->title}\" updated.");
+    }
+
+    public function destroy(Request $request, LabSession $session): RedirectResponse
+    {
+        abort_unless($request->user()->isLecturer(), 403);
+
+        $classroomId = $session->classroom_id;
+        $title = $session->title;
+
+        $session->delete();
+
+        return redirect()
+            ->route('staff.classes.show', $classroomId)
+            ->with('success', "Session \"{$title}\" has been deleted.");
     }
 
     public function store(Request $request, Classroom $classroom): RedirectResponse
@@ -205,6 +350,7 @@ class LabSessionController extends Controller
                 'allow_custom_run' => $session->allow_custom_run,
                 'submission_cooldown_sec' => $session->submission_cooldown_sec,
                 'max_submissions_per_problem' => $session->max_submissions_per_problem,
+                'is_published' => $session->is_published,
                 'problems' => $session->sessionProblems->map(fn ($sp) => [
                     'id' => $sp->problem_id,
                     'label' => $sp->label,
@@ -215,6 +361,7 @@ class LabSessionController extends Controller
             'scoreRows' => $scoreRows,
             'recentSubmissions' => $recentSubmissions,
             'availableProblems' => $availableProblems,
+            'canManageSession' => $request->user()->isLecturer(),
         ]);
     }
 
@@ -250,6 +397,19 @@ class LabSessionController extends Controller
         ]);
 
         return back()->with('success', "Attached problem {$label}: {$problem->title}.");
+    }
+
+    public function detachProblem(Request $request, LabSession $session, Problem $problem): RedirectResponse
+    {
+        abort_unless($request->user()->isLecturer(), 403);
+
+        $deleted = $session->sessionProblems()
+            ->where('problem_id', $problem->id)
+            ->delete();
+
+        abort_unless($deleted > 0, 404);
+
+        return back()->with('success', "Removed \"{$problem->title}\" from this session.");
     }
 
     public function rejudgeSubmission(Request $request, LabSession $session, Submission $submission): RedirectResponse

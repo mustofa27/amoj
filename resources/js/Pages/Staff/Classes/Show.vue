@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, CalendarPlus, Check, Copy, Lock, RefreshCw, Trash2, Upload, UserPlus } from 'lucide-vue-next';
+import { ArrowLeft, CalendarPlus, Check, Copy, Edit3, Lock, RefreshCw, Trash2, Upload, UserPlus } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 interface MemberItem {
@@ -113,6 +113,13 @@ function regenerateJoinCode(): void {
     }
     router.post(route('staff.classes.join-code.regenerate', props.classroom.id), {}, { preserveScroll: true });
 }
+
+function deleteSession(sessionId: number, title: string): void {
+    if (!confirm(`Permanently delete "${title}" and all its submissions and attendance records?`)) {
+        return;
+    }
+    router.delete(route('staff.sessions.destroy', sessionId), { preserveScroll: true });
+}
 </script>
 
 <template>
@@ -178,38 +185,60 @@ function regenerateJoinCode(): void {
                 </div>
 
                 <div v-else class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <Link
+                    <div
                         v-for="s in classroom.sessions"
                         :key="s.id"
-                        :href="route('staff.sessions.show', s.id)"
-                        class="rounded-xl border border-slate-800 bg-slate-950/70 p-4 transition hover:border-indigo-500/40"
+                        class="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-950/70 p-4 transition hover:border-indigo-500/40"
                     >
-                        <div class="flex items-center justify-between gap-2">
-                            <span
-                                class="rounded px-2 py-0.5 text-[11px] font-semibold"
-                                :class="s.mode === 'exam' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'"
-                            >
-                                {{ s.mode_label }}
-                            </span>
-                            <div class="flex items-center gap-1.5">
-                                <Lock v-if="s.requires_pin" class="h-3.5 w-3.5 text-amber-400" />
+                        <Link :href="route('staff.sessions.show', s.id)" class="block">
+                            <div class="flex items-center justify-between gap-2">
                                 <span
-                                    class="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                                    :class="s.is_active_now ? 'bg-emerald-500/20 text-emerald-300' : (s.is_ended ? 'bg-slate-800 text-slate-400' : 'bg-indigo-500/20 text-indigo-300')"
+                                    class="rounded px-2 py-0.5 text-[11px] font-semibold"
+                                    :class="s.mode === 'exam' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'"
                                 >
-                                    {{ s.is_active_now ? 'Live' : (s.is_ended ? 'Ended' : 'Upcoming') }}
+                                    {{ s.mode_label }}
                                 </span>
+                                <div class="flex items-center gap-1.5">
+                                    <Lock v-if="s.requires_pin" class="h-3.5 w-3.5 text-amber-400" />
+                                    <span
+                                        class="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                        :class="s.is_active_now ? 'bg-emerald-500/20 text-emerald-300' : (s.is_ended ? 'bg-slate-800 text-slate-400' : 'bg-indigo-500/20 text-indigo-300')"
+                                    >
+                                        {{ s.is_active_now ? 'Live' : (s.is_ended ? 'Ended' : 'Upcoming') }}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
 
-                        <h3 class="mt-2 font-semibold text-white">{{ s.title }}</h3>
-                        <p class="mt-1 font-mono text-[11px] text-slate-400">
-                            {{ s.starts_at }} → {{ s.ends_at }}
-                        </p>
-                        <p class="mt-2 text-xs text-slate-400">
-                            {{ s.problems_count }} problems · {{ s.attendances_count }} checked in · {{ s.submissions_count }} submissions
-                        </p>
-                    </Link>
+                            <h3 class="mt-2 font-semibold text-white">{{ s.title }}</h3>
+                            <p class="mt-1 font-mono text-[11px] text-slate-400">
+                                {{ s.starts_at }} → {{ s.ends_at }}
+                            </p>
+                            <p class="mt-2 text-xs text-slate-400">
+                                {{ s.problems_count }} problems · {{ s.attendances_count }} checked in · {{ s.submissions_count }} submissions
+                            </p>
+                        </Link>
+
+                        <div
+                            v-if="canManageStaff"
+                            class="mt-3 flex items-center justify-end gap-2 border-t border-slate-800/80 pt-3 text-xs"
+                        >
+                            <Link
+                                :href="route('staff.sessions.edit', s.id)"
+                                class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-200 transition hover:bg-slate-800"
+                            >
+                                <Edit3 class="h-3 w-3" />
+                                Edit
+                            </Link>
+                            <button
+                                type="button"
+                                class="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 transition hover:bg-rose-500/20"
+                                @click="deleteSession(s.id, s.title)"
+                            >
+                                <Trash2 class="h-3 w-3" />
+                                Delete
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </section>
 

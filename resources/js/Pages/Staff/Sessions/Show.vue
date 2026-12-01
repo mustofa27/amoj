@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Code2, Download, FileSearch, Lock, Plus, RefreshCw, X } from 'lucide-vue-next';
+import { ArrowLeft, Code2, Download, Edit3, FileSearch, Lock, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 interface SessionProblemRow {
@@ -56,11 +56,13 @@ const props = defineProps<{
         allow_custom_run: boolean;
         submission_cooldown_sec: number;
         max_submissions_per_problem: number | null;
+        is_published: boolean;
         problems: SessionProblemRow[];
     };
     scoreRows: ScoreRow[];
     recentSubmissions: RecentSubmissionRow[];
     availableProblems: Array<{ id: number; title: string; difficulty: string }>;
+    canManageSession: boolean;
 }>();
 
 const selectedProblemId = ref<number | ''>('');
@@ -79,6 +81,20 @@ function attachProblem(): void {
 
 function rejudge(submissionId: number): void {
     router.post(route('staff.sessions.submissions.rejudge', [props.session.id, submissionId]), {}, { preserveScroll: true });
+}
+
+function detachProblem(problemId: number, title: string): void {
+    if (!confirm(`Remove "${title}" from this session?`)) {
+        return;
+    }
+    router.delete(route('staff.sessions.problems.detach', [props.session.id, problemId]), { preserveScroll: true });
+}
+
+function deleteSession(): void {
+    if (!confirm(`Permanently delete "${props.session.title}" along with all its attendance, submissions, and plagiarism records?`)) {
+        return;
+    }
+    router.delete(route('staff.sessions.destroy', props.session.id));
 }
 
 function verdictBadge(verdict: string | null): string {
@@ -146,6 +162,25 @@ function verdictBadge(verdict: string | null): string {
                         Export Gradebook CSV
                     </a>
 
+                    <Link
+                        v-if="canManageSession"
+                        :href="route('staff.sessions.edit', session.id)"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                    >
+                        <Edit3 class="h-3.5 w-3.5" />
+                        Edit Session
+                    </Link>
+
+                    <button
+                        v-if="canManageSession"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                        @click="deleteSession"
+                    >
+                        <Trash2 class="h-3.5 w-3.5" />
+                        Delete
+                    </button>
+
                     <div
                         v-if="session.join_pin"
                         class="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200"
@@ -190,7 +225,16 @@ function verdictBadge(verdict: string | null): string {
                                 <th class="px-5 py-3">Student</th>
                                 <th class="px-5 py-3">Check-In</th>
                                 <th v-for="p in session.problems" :key="p.id" class="px-4 py-3 text-center">
-                                    {{ p.label }} ({{ p.max_points }})
+                                    <span>{{ p.label }} ({{ p.max_points }})</span>
+                                    <button
+                                        v-if="canManageSession"
+                                        type="button"
+                                        class="ml-1 text-slate-600 transition hover:text-rose-400"
+                                        :title="`Remove ${p.title}`"
+                                        @click="detachProblem(p.id, p.title)"
+                                    >
+                                        ×
+                                    </button>
                                 </th>
                                 <th class="px-5 py-3 text-right">Total</th>
                             </tr>
