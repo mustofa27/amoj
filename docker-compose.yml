@@ -18,6 +18,7 @@ services:
         condition: service_healthy
     networks:
       - app_net
+      - judge_net
 
   nginx:
     image: nginx:1.27-alpine
