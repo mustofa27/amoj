@@ -26,7 +26,7 @@ services:
 
   queue:
     deploy:
-      replicas: 2
+      replicas: ${QUEUE_REPLICAS:-1}
     restart: always
 
   judge0-workers:

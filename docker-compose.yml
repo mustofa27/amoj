@@ -37,7 +37,6 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
-    container_name: amoj-queue
     restart: unless-stopped
     working_dir: /var/www/html
     command: >
