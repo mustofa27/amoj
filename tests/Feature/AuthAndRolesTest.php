@@ -12,9 +12,9 @@ class AuthAndRolesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_is_redirected_to_login(): void
+    public function test_guest_can_view_landing_and_is_redirected_from_dashboard_to_login(): void
     {
-        $this->get('/')->assertRedirect(route('login'));
+        $this->get('/')->assertOk();
         $this->get(route('dashboard'))->assertRedirect(route('login'));
     }
 

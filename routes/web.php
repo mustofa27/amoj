@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\LanguageController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LandingController;
 use App\Http\Controllers\Staff\ClassroomController;
 use App\Http\Controllers\Staff\LabSessionController;
 use App\Http\Controllers\Staff\PlagiarismController;
@@ -14,11 +15,7 @@ use App\Http\Controllers\Student\StudentIdeController;
 use App\Http\Controllers\Student\StudentSessionController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return auth()->check()
-        ? redirect()->route('dashboard')
-        : redirect()->route('login');
-});
+Route::get('/', LandingController::class)->name('home');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
