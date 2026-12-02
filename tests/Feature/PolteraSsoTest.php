@@ -32,26 +32,34 @@ class PolteraSsoTest extends TestCase
         $this->app->singleton(PolteraSsoClient::class, fn () => PolteraSsoClient::fromConfig());
     }
 
-    public function test_redirect_stores_state_and_redirects_to_poltera_sso_authorize(): void
+    public function test_redirect_stores_state_and_pkce_s256_challenge(): void
     {
         $response = $this->get(route('sso.redirect'));
 
         $response->assertRedirect();
         $location = (string) $response->headers->get('Location');
         $state = session('sso.oauth_state');
+        $verifier = (string) session('sso.pkce_verifier');
 
         $this->assertNotEmpty($state);
+        $this->assertGreaterThanOrEqual(43, strlen($verifier));
+        $this->assertLessThanOrEqual(128, strlen($verifier));
+
+        $expectedChallenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+
         $this->assertStringStartsWith('https://sso.poltera.ac.id/oauth/authorize?', $location);
         $this->assertStringContainsString('response_type=code', $location);
         $this->assertStringContainsString('client_id=amoj-client-id', $location);
         $this->assertStringContainsString('scope=openid%20profile%20email', $location);
         $this->assertStringContainsString("state={$state}", $location);
+        $this->assertStringContainsString('code_challenge_method=S256', $location);
+        $this->assertStringContainsString("code_challenge={$expectedChallenge}", $location);
     }
 
     public function test_callback_handles_oauth_error_and_invalid_state(): void
     {
         // OAuth error from SSO (e.g. access_denied)
-        $this->withSession(['sso.oauth_state' => 'valid-state'])
+        $this->withSession(['sso.oauth_state' => 'valid-state', 'sso.pkce_verifier' => 'v'])
             ->get(route('sso.callback', [
                 'error' => 'access_denied',
                 'error_description' => 'User type is not allowed for this application.',
@@ -63,7 +71,7 @@ class PolteraSsoTest extends TestCase
         $this->assertGuest();
 
         // Mismatched state
-        $this->withSession(['sso.oauth_state' => 'expected-state'])
+        $this->withSession(['sso.oauth_state' => 'expected-state', 'sso.pkce_verifier' => 'v'])
             ->get(route('sso.callback', [
                 'code' => 'auth-code-123',
                 'state' => 'tampered-state',
@@ -74,8 +82,10 @@ class PolteraSsoTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_callback_exchanges_code_and_provisions_lecturer_and_student_accounts(): void
+    public function test_callback_exchanges_code_with_pkce_verifier_and_provisions_lecturer(): void
     {
+        $pkce = PolteraSsoClient::generatePkcePair();
+
         Http::fake([
             'https://sso.poltera.ac.id/oauth/token' => Http::response([
                 'access_token' => 'opaque-access-token',
@@ -99,7 +109,10 @@ class PolteraSsoTest extends TestCase
             ], 200),
         ]);
 
-        $this->withSession(['sso.oauth_state' => 'state-abc'])
+        $this->withSession([
+            'sso.oauth_state' => 'state-abc',
+            'sso.pkce_verifier' => $pkce['verifier'],
+        ])
             ->get(route('sso.callback', ['code' => 'code-xyz', 'state' => 'state-abc']))
             ->assertRedirect(route('dashboard'));
 
@@ -109,8 +122,9 @@ class PolteraSsoTest extends TestCase
         $this->assertSame('19870001', $lecturer->sso_nip);
         $this->assertSame('Teknik Informatika', $lecturer->sso_department);
         $this->assertNull(session('sso.oauth_state'));
+        $this->assertNull(session('sso.pkce_verifier'));
 
-        Http::assertSent(function ($request) {
+        Http::assertSent(function ($request) use ($pkce) {
             if ($request->url() !== 'https://sso.poltera.ac.id/oauth/token') {
                 return false;
             }
@@ -118,13 +132,13 @@ class PolteraSsoTest extends TestCase
             return $request['grant_type'] === 'authorization_code'
                 && $request['code'] === 'code-xyz'
                 && $request['client_id'] === 'amoj-client-id'
-                && $request['client_secret'] === 'super-secret-key';
+                && $request['client_secret'] === 'super-secret-key'
+                && $request['code_verifier'] === $pkce['verifier'];
         });
     }
 
     public function test_student_sso_links_by_nrp_and_syncs_mutable_email_via_sub(): void
     {
-        // Pre-enrolled CSV student without sso_sub yet
         $existing = User::factory()->student()->create([
             'nim' => '25010155',
             'name' => 'Old Name',
@@ -161,18 +175,18 @@ class PolteraSsoTest extends TestCase
         $this->assertSame('25010155', $existing->nim);
     }
 
-    public function test_inbound_and_outbound_backchannel_single_logout(): void
+    public function test_inbound_and_outbound_backchannel_single_logout_are_idempotent(): void
     {
         $user = User::factory()->student()->create([
             'sso_sub' => '777',
             'email' => 'sso.user@poltera.ac.id',
         ]);
 
-        // 1. Outbound backchannel logout triggered when SSO user logs out of AMOJ
+        // 1. Outbound backchannel logout (409 duplicate handled cleanly without error)
         Http::fake([
             'https://sso.poltera.ac.id/sso/backchannel/logout' => Http::response([
-                'message' => 'Single logout completed.',
-            ], 200),
+                'message' => 'Duplicate backchannel logout request detected.',
+            ], 409),
         ]);
 
         $this->actingAs($user)
@@ -208,24 +222,85 @@ class PolteraSsoTest extends TestCase
             'HTTP_X_SSO_EVENT' => 'single_logout',
         ], $rawBody)->assertStatus(401);
 
-        // 3. Valid HMAC signature revokes session immediately via EnsureSsoSessionValid middleware
+        // 3. Valid HMAC signature revokes session & remains idempotent across retries (200 twice)
         $validSig = hash_hmac('sha256', $rawBody, 'super-secret-key');
 
-        $this->call('POST', route('sso.backchannel.logout'), [], [], [], [
-            'CONTENT_TYPE' => 'application/json',
-            'HTTP_X_SSO_SIGNATURE' => $validSig,
-            'HTTP_X_SSO_EVENT' => 'single_logout',
-        ], $rawBody)->assertOk();
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            $this->call('POST', route('sso.backchannel.logout'), [], [], [], [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_SSO_SIGNATURE' => $validSig,
+                'HTTP_X_SSO_EVENT' => 'single_logout',
+            ], $rawBody)->assertOk();
+        }
 
         $user->refresh();
         $this->assertNotNull($user->sso_session_invalidated_at);
 
-        // Next request by that user with an older SSO session is immediately logged out!
+        // Next request by that user with an older SSO session is immediately logged out
         $this->actingAs($user)
             ->withSession(['sso.authenticated_at' => now()->subMinute()->getTimestamp()])
             ->get(route('dashboard'))
             ->assertRedirect(route('login'));
 
         $this->assertGuest();
+    }
+
+    public function test_application_data_apis_and_lecturer_sync_command(): void
+    {
+        Http::fake([
+            'https://sso.poltera.ac.id/api/lecturers*' => Http::response([
+                'data' => [
+                    [
+                        'id' => 501,
+                        'nip' => '19880101',
+                        'name' => 'Dr. Siti Rahmawati',
+                        'email' => 'siti.dosen@poltera.ac.id',
+                        'job_title' => 'Lecturer',
+                        'is_active' => true,
+                        'department' => 'Teknik Informatika',
+                        'program_study' => 'D3 Teknik Informatika',
+                        'support_unit' => null,
+                        'affiliations' => [],
+                    ],
+                ],
+                'meta' => [
+                    'current_page' => 1,
+                    'per_page' => 50,
+                    'total' => 1,
+                    'last_page' => 1,
+                ],
+            ], 200),
+            'https://sso.poltera.ac.id/api/departments*' => Http::response([
+                'data' => [['id' => 1, 'code' => 'TI', 'name' => 'Teknik Informatika', 'is_active' => true, 'head' => null]],
+                'meta' => ['current_page' => 1, 'per_page' => 25, 'total' => 1, 'last_page' => 1],
+            ], 200),
+            'https://sso.poltera.ac.id/api/program-studies*' => Http::response([
+                'data' => [['id' => 10, 'department_id' => 1, 'code' => 'D3-TI', 'name' => 'Teknik Informatika', 'academic_degree' => 'D3', 'is_active' => true, 'department' => ['id' => 1, 'code' => 'TI', 'name' => 'Teknik Informatika'], 'head' => null]],
+                'meta' => ['current_page' => 1, 'per_page' => 25, 'total' => 1, 'last_page' => 1],
+            ], 200),
+        ]);
+
+        $client = app(PolteraSsoClient::class);
+
+        $depts = $client->listDepartments('TI', 25, 1);
+        $this->assertCount(1, $depts['data']);
+        $this->assertSame('TI', $depts['data'][0]['code']);
+
+        $progs = $client->listProgramStudies('D3', 25, 1);
+        $this->assertCount(1, $progs['data']);
+        $this->assertSame('D3-TI', $progs['data'][0]['code']);
+
+        $this->artisan('sso:sync-lecturers')->assertExitCode(0);
+
+        $synced = User::where('sso_sub', '501')->firstOrFail();
+        $this->assertSame('Dr. Siti Rahmawati', $synced->name);
+        $this->assertSame('19880101', $synced->sso_nip);
+        $this->assertSame(UserRole::Lecturer, $synced->role);
+
+        Http::assertSent(function ($request) {
+            return str_starts_with($request->url(), 'https://sso.poltera.ac.id/api/lecturers')
+                && $request->hasHeader('X-Client-Id', 'amoj-client-id')
+                && $request->hasHeader('X-Client-Secret', 'super-secret-key');
+        });
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Sso;
 
 use App\Models\User;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -42,16 +43,47 @@ class PolteraSsoClient
             && $this->redirectUri !== '';
     }
 
-    public function authorizationUrl(string $state): string
+    public function hasApplicationCredentials(): bool
     {
+        return $this->baseUrl !== ''
+            && $this->clientId !== ''
+            && $this->clientSecret !== '';
+    }
+
+    /**
+     * Generate a PKCE S256 verifier (64 URL-safe chars) and corresponding challenge.
+     *
+     * @return array{verifier: string, challenge: string, method: string}
+     */
+    public static function generatePkcePair(): array
+    {
+        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+
+        return [
+            'verifier' => $verifier,
+            'challenge' => $challenge,
+            'method' => 'S256',
+        ];
+    }
+
+    public function authorizationUrl(string $state, ?string $codeChallenge = null, string $codeChallengeMethod = 'S256'): string
+    {
+        $params = [
+            'response_type' => 'code',
+            'client_id' => $this->clientId,
+            'redirect_uri' => $this->redirectUri,
+            'scope' => $this->scopes,
+            'state' => $state,
+        ];
+
+        if ($codeChallenge !== null && $codeChallenge !== '') {
+            $params['code_challenge'] = $codeChallenge;
+            $params['code_challenge_method'] = $codeChallengeMethod;
+        }
+
         $query = http_build_query(
-            array_filter([
-                'response_type' => 'code',
-                'client_id' => $this->clientId,
-                'redirect_uri' => $this->redirectUri,
-                'scope' => $this->scopes,
-                'state' => $state,
-            ], static fn ($v) => $v !== ''),
+            array_filter($params, static fn ($v) => $v !== ''),
             '',
             '&',
             PHP_QUERY_RFC3986
@@ -61,25 +93,31 @@ class PolteraSsoClient
     }
 
     /**
-     * Exchange authorization code for opaque access_token + refresh_token.
+     * Exchange authorization code (with optional PKCE code_verifier) for opaque access_token + refresh_token.
      *
      * @return array{access_token: string, token_type?: string, expires_in?: int, refresh_token?: string, scope?: string}
      *
      * @throws RequestException
      */
-    public function exchangeCode(string $code): array
+    public function exchangeCode(string $code, ?string $codeVerifier = null): array
     {
+        $payload = [
+            'grant_type' => 'authorization_code',
+            'code' => $code,
+            'client_id' => $this->clientId,
+            'client_secret' => $this->clientSecret,
+            'redirect_uri' => $this->redirectUri,
+        ];
+
+        if ($codeVerifier !== null && $codeVerifier !== '') {
+            $payload['code_verifier'] = $codeVerifier;
+        }
+
         return Http::baseUrl($this->baseUrl)
             ->acceptJson()
             ->asForm()
             ->timeout($this->timeoutSeconds)
-            ->post('/oauth/token', [
-                'grant_type' => 'authorization_code',
-                'code' => $code,
-                'client_id' => $this->clientId,
-                'client_secret' => $this->clientSecret,
-                'redirect_uri' => $this->redirectUri,
-            ])
+            ->post('/oauth/token', $payload)
             ->throw()
             ->json();
     }
@@ -125,6 +163,42 @@ class PolteraSsoClient
             ->json();
     }
 
+    /**
+     * Retrieve paginated lecturer directory via Application Data API (GET /api/lecturers).
+     *
+     * @return array{data: array<int, array<string, mixed>>, meta: array{current_page: int, per_page: int, total: int, last_page: int}}
+     *
+     * @throws RequestException
+     */
+    public function listLecturers(?string $q = null, int $perPage = 25, int $page = 1): array
+    {
+        return $this->fetchApplicationList('/api/lecturers', $q, $perPage, $page);
+    }
+
+    /**
+     * Retrieve paginated department directory via Application Data API (GET /api/departments).
+     *
+     * @return array{data: array<int, array<string, mixed>>, meta: array{current_page: int, per_page: int, total: int, last_page: int}}
+     *
+     * @throws RequestException
+     */
+    public function listDepartments(?string $q = null, int $perPage = 25, int $page = 1): array
+    {
+        return $this->fetchApplicationList('/api/departments', $q, $perPage, $page);
+    }
+
+    /**
+     * Retrieve paginated study program directory via Application Data API (GET /api/program-studies).
+     *
+     * @return array{data: array<int, array<string, mixed>>, meta: array{current_page: int, per_page: int, total: int, last_page: int}}
+     *
+     * @throws RequestException
+     */
+    public function listProgramStudies(?string $q = null, int $perPage = 25, int $page = 1): array
+    {
+        return $this->fetchApplicationList('/api/program-studies', $q, $perPage, $page);
+    }
+
     public function signPayload(string $rawJson): string
     {
         return hash_hmac('sha256', $rawJson, $this->clientSecret);
@@ -143,6 +217,7 @@ class PolteraSsoClient
 
     /**
      * Notify Poltera SSO to perform single logout across connected apps.
+     * Treats 409 (duplicate replay within skew window) as idempotent success.
      */
     public function triggerBackchannelLogout(User $user): void
     {
@@ -165,15 +240,26 @@ class PolteraSsoClient
         $signature = $this->signPayload($rawJson);
 
         try {
-            Http::baseUrl($this->baseUrl)
+            $response = Http::baseUrl($this->baseUrl)
                 ->acceptJson()
                 ->withHeaders([
                     'X-SSO-Signature' => $signature,
                 ])
                 ->timeout(min(10, $this->timeoutSeconds))
                 ->withBody($rawJson, 'application/json')
-                ->post('/sso/backchannel/logout')
-                ->throw();
+                ->post('/sso/backchannel/logout');
+
+            // 200 OK or 409 Duplicate (already revoked within skew window) are both terminal/idempotent
+            if ($response->successful() || $response->status() === 409) {
+                return;
+            }
+
+            Log::warning('Poltera SSO backchannel logout trigger returned unexpected status.', [
+                'user_id' => $user->id,
+                'sso_sub' => $user->sso_sub,
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
         } catch (Throwable $e) {
             Log::warning('Poltera SSO backchannel logout trigger failed.', [
                 'user_id' => $user->id,
@@ -181,5 +267,45 @@ class PolteraSsoClient
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * @return array{data: array<int, array<string, mixed>>, meta: array{current_page: int, per_page: int, total: int, last_page: int}}
+     *
+     * @throws RequestException
+     */
+    private function fetchApplicationList(string $endpoint, ?string $q, int $perPage, int $page): array
+    {
+        $query = array_filter([
+            'q' => $q !== null && trim($q) !== '' ? trim($q) : null,
+            'per_page' => max(1, min(100, $perPage)),
+            'page' => max(1, $page),
+        ], static fn ($v) => $v !== null);
+
+        $json = $this->applicationApiHttp()
+            ->get($endpoint, $query)
+            ->throw()
+            ->json();
+
+        return [
+            'data' => is_array($json['data'] ?? null) ? $json['data'] : [],
+            'meta' => [
+                'current_page' => (int) ($json['meta']['current_page'] ?? $page),
+                'per_page' => (int) ($json['meta']['per_page'] ?? $perPage),
+                'total' => (int) ($json['meta']['total'] ?? 0),
+                'last_page' => (int) ($json['meta']['last_page'] ?? 1),
+            ],
+        ];
+    }
+
+    private function applicationApiHttp(): PendingRequest
+    {
+        return Http::baseUrl($this->baseUrl)
+            ->acceptJson()
+            ->withHeaders([
+                'X-Client-Id' => $this->clientId,
+                'X-Client-Secret' => $this->clientSecret,
+            ])
+            ->timeout($this->timeoutSeconds);
     }
 }

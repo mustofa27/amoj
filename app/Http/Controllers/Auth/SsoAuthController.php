@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Sso\PolteraSsoClient;
 use App\Services\Sso\SsoUserProvisioner;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,9 +27,14 @@ class SsoAuthController extends Controller
         }
 
         $state = Str::random(40);
-        $request->session()->put('sso.oauth_state', $state);
+        $pkce = PolteraSsoClient::generatePkcePair();
 
-        return redirect()->away($sso->authorizationUrl($state));
+        $request->session()->put('sso.oauth_state', $state);
+        $request->session()->put('sso.pkce_verifier', $pkce['verifier']);
+
+        return redirect()->away(
+            $sso->authorizationUrl($state, $pkce['challenge'], $pkce['method'])
+        );
     }
 
     public function callback(
@@ -52,7 +58,7 @@ class SsoAuthController extends Controller
                 'error_description' => $errorDesc,
             ]);
 
-            $request->session()->forget('sso.oauth_state');
+            $request->session()->forget(['sso.oauth_state', 'sso.pkce_verifier']);
 
             return redirect()
                 ->route('login')
@@ -71,7 +77,8 @@ class SsoAuthController extends Controller
                 ->with('error', 'Invalid or expired SSO login session. Please try signing in again.');
         }
 
-        $request->session()->forget('sso.oauth_state');
+        $pkceVerifier = (string) $request->session()->get('sso.pkce_verifier', '');
+        $request->session()->forget(['sso.oauth_state', 'sso.pkce_verifier']);
 
         $authorizationCode = trim((string) $request->query('code', ''));
         if ($authorizationCode === '') {
@@ -80,9 +87,12 @@ class SsoAuthController extends Controller
                 ->with('error', 'Missing authorization code from SSO server.');
         }
 
-        // 3. Exchange authorization code & retrieve userinfo from backend
+        // 3. Exchange authorization code (with PKCE verifier) & retrieve userinfo from backend
         try {
-            $tokenPayload = $sso->exchangeCode($authorizationCode);
+            $tokenPayload = $sso->exchangeCode(
+                $authorizationCode,
+                $pkceVerifier !== '' ? $pkceVerifier : null,
+            );
             $accessToken = (string) ($tokenPayload['access_token'] ?? '');
 
             if ($accessToken === '') {
@@ -91,6 +101,35 @@ class SsoAuthController extends Controller
 
             $profile = $sso->fetchUserInfo($accessToken);
             $user = $provisioner->provision($profile);
+        } catch (RequestException $e) {
+            $status = $e->response->status();
+            $body = $e->response->json();
+
+            Log::error('Poltera SSO HTTP error during token exchange or userinfo.', [
+                'status' => $status,
+                'error' => $body['error'] ?? null,
+                'description' => $body['error_description'] ?? $e->getMessage(),
+            ]);
+
+            if ($status === 429) {
+                return redirect()
+                    ->route('login')
+                    ->with('error', 'Poltera SSO is busy (rate limit reached). Please wait a moment and try again.');
+            }
+
+            if ($status === 403) {
+                $desc = is_array($body) && ! empty($body['error_description'])
+                    ? (string) $body['error_description']
+                    : 'You do not have active access to AMOJ in Poltera SSO.';
+
+                return redirect()
+                    ->route('login')
+                    ->with('error', $desc);
+            }
+
+            return redirect()
+                ->route('login')
+                ->with('error', 'Unable to complete Poltera SSO sign-in. Please try again or contact your lecturer.');
         } catch (Throwable $e) {
             Log::error('Poltera SSO token exchange or userinfo failed.', [
                 'error' => $e->getMessage(),
@@ -122,6 +161,7 @@ class SsoAuthController extends Controller
     /**
      * Inbound Backchannel Single Logout webhook called by Poltera SSO.
      * Endpoint registered in SSO Admin Panel as `logout_uri`: https://amoj.poltera.ac.id/auth/sso/logout
+     * Must remain fast (< 5s) and idempotent across SSO's automatic delivery retries.
      */
     public function backchannelLogout(Request $request, PolteraSsoClient $sso): JsonResponse
     {
@@ -134,6 +174,11 @@ class SsoAuthController extends Controller
             ]);
 
             return response()->json(['message' => 'Invalid signature.'], 401);
+        }
+
+        $eventHeader = $request->header('X-SSO-Event');
+        if ($eventHeader !== null && $eventHeader !== '' && $eventHeader !== 'single_logout') {
+            return response()->json(['status' => 'ignored']);
         }
 
         $payload = json_decode($rawBody, true);
