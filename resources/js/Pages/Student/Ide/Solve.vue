@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
     ArrowLeft,
     BookOpen,
     Check,
     Clock,
+    CloudCheck,
     Code2,
     Copy,
     Play,
@@ -17,7 +18,7 @@ import {
 import MarkdownMath from '@/Components/MarkdownMath.vue';
 import MobileCodeEditor from '@/Components/MobileCodeEditor.vue';
 import MonacoCodeEditor from '@/Components/MonacoCodeEditor.vue';
-import type { LanguageItem } from '@/types';
+import type { LanguageItem, SharedPageProps } from '@/types';
 
 interface SampleCase {
     index: number;
@@ -86,6 +87,46 @@ const props = defineProps<{
     submissions: StudentSubmissionDto[];
 }>();
 
+const page = usePage<SharedPageProps>();
+const currentUserId = computed(() => page.props.auth.user?.id ?? 'guest');
+
+// Local draft caching helpers (per user, session, problem, and language)
+function draftCodeKey(langId: number): string {
+    return `amoj:draft:u${currentUserId.value}:s${props.session.id}:p${props.problem.id}:l${langId}`;
+}
+
+function draftLangKey(): string {
+    return `amoj:draft_lang:u${currentUserId.value}:s${props.session.id}:p${props.problem.id}`;
+}
+
+function draftStdinKey(): string {
+    return `amoj:draft_stdin:u${currentUserId.value}:s${props.session.id}:p${props.problem.id}`;
+}
+
+function safeReadStorage(key: string): string | null {
+    try {
+        return window.localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function safeWriteStorage(key: string, value: string): void {
+    try {
+        window.localStorage.setItem(key, value);
+    } catch {
+        // Ignore storage quota or private browsing errors
+    }
+}
+
+function safeRemoveStorage(key: string): void {
+    try {
+        window.localStorage.removeItem(key);
+    } catch {
+        // Ignore storage errors
+    }
+}
+
 // Desktop tabs
 const leftTab = ref<'statement' | 'submissions'>('statement');
 const bottomTab = ref<'custom' | 'verdict'>(props.session.allow_custom_run ? 'custom' : 'verdict');
@@ -98,6 +139,10 @@ const preferMonacoOnMobile = ref(false);
 const selectedLanguageId = ref<number>(props.initialLanguageId);
 const code = ref<string>(props.initialCode);
 const customInput = ref<string>(props.problem.samples[0]?.input ?? '');
+const draftStatus = ref<'idle' | 'saving' | 'saved' | 'restored'>('idle');
+let draftSaveTimer: number | null = null;
+let stdinSaveTimer: number | null = null;
+let hydratingDraft = false;
 
 const runningCustom = ref(false);
 const customOutput = ref<{
@@ -161,25 +206,134 @@ async function pollSubmissions(): Promise<void> {
     }
 }
 
+function flushDraftNow(): void {
+    if (draftSaveTimer) {
+        window.clearTimeout(draftSaveTimer);
+        draftSaveTimer = null;
+    }
+    if (stdinSaveTimer) {
+        window.clearTimeout(stdinSaveTimer);
+        stdinSaveTimer = null;
+    }
+    safeWriteStorage(draftCodeKey(selectedLanguageId.value), code.value);
+    safeWriteStorage(draftLangKey(), String(selectedLanguageId.value));
+    safeWriteStorage(draftStdinKey(), customInput.value);
+    draftStatus.value = 'saved';
+}
+
+function handleVisibilityChange(): void {
+    if (document.visibilityState === 'hidden') {
+        flushDraftNow();
+    }
+}
+
+watch(code, () => {
+    if (hydratingDraft) {
+        return;
+    }
+    draftStatus.value = 'saving';
+    if (draftSaveTimer) {
+        window.clearTimeout(draftSaveTimer);
+    }
+    draftSaveTimer = window.setTimeout(() => {
+        safeWriteStorage(draftCodeKey(selectedLanguageId.value), code.value);
+        safeWriteStorage(draftLangKey(), String(selectedLanguageId.value));
+        draftStatus.value = 'saved';
+        draftSaveTimer = null;
+    }, 350);
+});
+
+watch(customInput, () => {
+    if (hydratingDraft) {
+        return;
+    }
+    if (stdinSaveTimer) {
+        window.clearTimeout(stdinSaveTimer);
+    }
+    stdinSaveTimer = window.setTimeout(() => {
+        safeWriteStorage(draftStdinKey(), customInput.value);
+        stdinSaveTimer = null;
+    }, 350);
+});
+
+watch(selectedLanguageId, (newLangId, oldLangId) => {
+    if (hydratingDraft) {
+        return;
+    }
+    if (oldLangId !== undefined) {
+        safeWriteStorage(draftCodeKey(oldLangId), code.value);
+    }
+    safeWriteStorage(draftLangKey(), String(newLangId));
+
+    const cachedForNewLang = safeReadStorage(draftCodeKey(newLangId));
+    const targetLang = props.languages.find((l) => l.id === newLangId);
+    hydratingDraft = true;
+    if (cachedForNewLang !== null) {
+        code.value = cachedForNewLang;
+        draftStatus.value = 'restored';
+    } else if (targetLang?.starter_template) {
+        code.value = targetLang.starter_template;
+        draftStatus.value = 'idle';
+    }
+    window.setTimeout(() => {
+        hydratingDraft = false;
+    }, 0);
+});
+
 onMounted(() => {
+    // Hydrate cached language, code draft, and custom stdin from localStorage
+    hydratingDraft = true;
+    const savedLangRaw = safeReadStorage(draftLangKey());
+    if (savedLangRaw) {
+        const parsed = Number(savedLangRaw);
+        if (props.languages.some((l) => l.id === parsed)) {
+            selectedLanguageId.value = parsed;
+        }
+    }
+
+    const savedCode = safeReadStorage(draftCodeKey(selectedLanguageId.value));
+    if (savedCode !== null) {
+        code.value = savedCode;
+        draftStatus.value = 'restored';
+    }
+
+    const savedStdin = safeReadStorage(draftStdinKey());
+    if (savedStdin !== null) {
+        customInput.value = savedStdin;
+    }
+    window.setTimeout(() => {
+        hydratingDraft = false;
+    }, 0);
+
     checkViewport();
     window.addEventListener('resize', checkViewport);
+    window.addEventListener('beforeunload', flushDraftNow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     updateCountdown();
     clockTimer = window.setInterval(updateCountdown, 1000);
     pollTimer = window.setInterval(pollSubmissions, 2000);
 });
 
 onBeforeUnmount(() => {
+    flushDraftNow();
     window.removeEventListener('resize', checkViewport);
+    window.removeEventListener('beforeunload', flushDraftNow);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
     if (clockTimer) window.clearInterval(clockTimer);
     if (pollTimer) window.clearInterval(pollTimer);
 });
 
 function resetToStarter(): void {
-    if (!confirm('Reset editor to the starter code template?')) {
+    if (!confirm('Reset editor to the starter code template? This will clear your saved draft for this language.')) {
         return;
     }
+    safeRemoveStorage(draftCodeKey(selectedLanguageId.value));
+    hydratingDraft = true;
     code.value = props.problem.starter_code || selectedLanguage.value?.starter_template || '';
+    draftStatus.value = 'idle';
+    window.setTimeout(() => {
+        hydratingDraft = false;
+    }, 0);
 }
 
 function copySample(sample: SampleCase): void {
@@ -294,6 +448,21 @@ function verdictClass(verdict: string): string {
             </div>
 
             <div class="flex items-center gap-2">
+                <span
+                    v-if="draftStatus !== 'idle'"
+                    class="hidden items-center gap-1 rounded-lg bg-slate-950/80 px-2 py-1 text-[11px] xl:inline-flex"
+                    :class="draftStatus === 'saving' ? 'text-slate-400' : 'text-emerald-400'"
+                >
+                    <CloudCheck class="h-3.5 w-3.5" />
+                    {{
+                        draftStatus === 'saving'
+                            ? 'Saving...'
+                            : draftStatus === 'restored'
+                              ? 'Draft restored'
+                              : 'Saved'
+                    }}
+                </span>
+
                 <span class="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1 font-mono text-xs text-indigo-300">
                     <Clock class="h-3.5 w-3.5" />
                     {{ countdown }}
@@ -524,7 +693,16 @@ function verdictClass(verdict: string): string {
                 >
                     <!-- Mobile Editor Mode Toggle (Touch Editor vs Monaco for external keyboard) -->
                     <div class="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/70 px-3 py-1.5 text-[11px] text-slate-400 lg:hidden">
-                        <span>{{ useTouchEditor ? 'Mobile Touch Editor' : 'Monaco Desktop Editor' }}</span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span>{{ useTouchEditor ? 'Mobile Touch Editor' : 'Monaco Editor' }}</span>
+                            <span
+                                v-if="draftStatus !== 'idle'"
+                                class="inline-flex items-center gap-0.5 text-[10px]"
+                                :class="draftStatus === 'saving' ? 'text-slate-500' : 'text-emerald-400'"
+                            >
+                                · {{ draftStatus === 'saving' ? 'Saving...' : (draftStatus === 'restored' ? 'Draft restored' : 'Saved') }}
+                            </span>
+                        </span>
                         <button
                             type="button"
                             class="font-medium text-indigo-400 hover:text-indigo-300"
