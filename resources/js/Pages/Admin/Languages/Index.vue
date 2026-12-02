@@ -53,7 +53,7 @@ function saveLanguage(langId: number): void {
                 </p>
             </div>
 
-            <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+            <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
                 <table class="min-w-full divide-y divide-slate-800">
                     <thead class="bg-slate-900/90 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">
                         <tr>

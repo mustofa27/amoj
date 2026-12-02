@@ -49,7 +49,7 @@ function submit(): void {
         </div>
 
         <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl shadow-black/40">
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 shadow-2xl shadow-black/40 sm:p-8">
                 <div
                     v-if="flashError"
                     class="mb-5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
@@ -95,7 +95,7 @@ function submit(): void {
                             autocomplete="username"
                             required
                             placeholder="e.g. 25010101 or lecturer@amoj.local"
-                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none"
+                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-base text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none sm:text-sm"
                         />
                         <p v-if="form.errors.identifier" class="mt-1.5 text-xs text-rose-400">
                             {{ form.errors.identifier }}
@@ -112,7 +112,7 @@ function submit(): void {
                             type="password"
                             autocomplete="current-password"
                             required
-                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none"
+                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-base text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none sm:text-sm"
                         />
                         <p v-if="form.errors.password" class="mt-1.5 text-xs text-rose-400">
                             {{ form.errors.password }}

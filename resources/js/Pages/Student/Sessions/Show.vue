@@ -99,7 +99,57 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
-            <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+            <!-- Mobile Problem Cards (< md) -->
+            <div class="space-y-3 md:hidden">
+                <div
+                    v-for="p in session.problems"
+                    :key="p.id"
+                    class="rounded-2xl border border-slate-800 bg-slate-900/60 p-4"
+                >
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 font-mono text-sm font-bold text-indigo-300">
+                                {{ p.label }}
+                            </span>
+                            <div>
+                                <p class="text-sm font-semibold text-white">{{ p.title }}</p>
+                                <p class="text-xs text-slate-400">
+                                    {{ p.difficulty }} · {{ p.max_points }} pts · {{ (p.time_limit_ms / 1000).toFixed(1) }}s
+                                </p>
+                            </div>
+                        </div>
+
+                        <span
+                            v-if="p.best_score !== null"
+                            class="shrink-0 rounded px-2 py-0.5 font-mono text-xs font-semibold"
+                            :class="p.best_verdict === 'AC' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'"
+                        >
+                            {{ p.best_score }}/{{ p.max_points }}
+                        </span>
+                        <span
+                            v-else-if="p.best_verdict === 'SUBMITTED'"
+                            class="shrink-0 rounded bg-indigo-500/20 px-2 py-0.5 font-mono text-xs text-indigo-300"
+                        >
+                            Sent
+                        </span>
+                    </div>
+
+                    <div class="mt-4">
+                        <Link
+                            v-if="!session.is_upcoming"
+                            :href="route('student.ide.solve', [session.id, p.id])"
+                            class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white active:bg-indigo-500"
+                        >
+                            <Code2 class="h-4 w-4" />
+                            Open Code Editor
+                        </Link>
+                        <p v-else class="text-center text-xs text-slate-500">Locked until session starts</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Desktop Table (md+) -->
+            <div class="hidden overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 md:block">
                 <table class="min-w-full divide-y divide-slate-800 text-sm">
                     <thead class="bg-slate-900/90 text-left text-xs uppercase tracking-wider text-slate-400">
                         <tr>

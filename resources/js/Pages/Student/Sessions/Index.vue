@@ -72,7 +72,7 @@ function submitJoin(): void {
                                 required
                                 maxlength="16"
                                 placeholder="Enter Class Join Code"
-                                class="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pr-3 pl-9 font-mono text-xs tracking-widest text-white uppercase placeholder-slate-500 focus:border-indigo-500 focus:outline-none sm:w-52"
+                                class="w-full rounded-lg border border-slate-700 bg-slate-950 py-2.5 pr-3 pl-9 font-mono text-base tracking-widest text-white uppercase placeholder-slate-500 focus:border-indigo-500 focus:outline-none sm:w-52 sm:py-2 sm:text-xs"
                             />
                         </div>
                         <p v-if="joinForm.errors.join_code" class="mt-1 text-[11px] text-rose-400">

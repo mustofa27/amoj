@@ -285,7 +285,7 @@ function reviewBadge(status: PairRow['review_status']): string {
                         </section>
 
                         <!-- Suspicious Pairs Table -->
-                        <section class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+                        <section class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
                             <div class="border-b border-slate-800 px-5 py-4">
                                 <h3 class="text-sm font-semibold text-white">Suspicious Pairs ({{ pairs.length }})</h3>
                             </div>

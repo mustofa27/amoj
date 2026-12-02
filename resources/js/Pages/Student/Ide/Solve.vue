@@ -4,8 +4,10 @@ import { Head, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
     ArrowLeft,
+    BookOpen,
     Check,
     Clock,
+    Code2,
     Copy,
     Play,
     RotateCcw,
@@ -13,6 +15,7 @@ import {
     Terminal,
 } from 'lucide-vue-next';
 import MarkdownMath from '@/Components/MarkdownMath.vue';
+import MobileCodeEditor from '@/Components/MobileCodeEditor.vue';
 import MonacoCodeEditor from '@/Components/MonacoCodeEditor.vue';
 import type { LanguageItem } from '@/types';
 
@@ -83,8 +86,14 @@ const props = defineProps<{
     submissions: StudentSubmissionDto[];
 }>();
 
+// Desktop tabs
 const leftTab = ref<'statement' | 'submissions'>('statement');
 const bottomTab = ref<'custom' | 'verdict'>(props.session.allow_custom_run ? 'custom' : 'verdict');
+
+// Mobile (< lg) 3-pane full-height switcher & editor mode
+const mobileTab = ref<'problem' | 'code' | 'output'>('problem');
+const isMobileViewport = ref(false);
+const preferMonacoOnMobile = ref(false);
 
 const selectedLanguageId = ref<number>(props.initialLanguageId);
 const code = ref<string>(props.initialCode);
@@ -111,11 +120,16 @@ const selectedLanguage = computed(() =>
 );
 
 const latestSubmission = computed(() => submissionList.value[0] ?? null);
+const useTouchEditor = computed(() => isMobileViewport.value && !preferMonacoOnMobile.value);
 
-// Live countdown timer
+// Live countdown timer & viewport detection
 const countdown = ref('');
 let clockTimer: number | null = null;
 let pollTimer: number | null = null;
+
+function checkViewport(): void {
+    isMobileViewport.value = window.innerWidth < 1024;
+}
 
 function updateCountdown(): void {
     const diff = new Date(props.session.ends_at).getTime() - Date.now();
@@ -148,12 +162,15 @@ async function pollSubmissions(): Promise<void> {
 }
 
 onMounted(() => {
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
     updateCountdown();
     clockTimer = window.setInterval(updateCountdown, 1000);
     pollTimer = window.setInterval(pollSubmissions, 2000);
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener('resize', checkViewport);
     if (clockTimer) window.clearInterval(clockTimer);
     if (pollTimer) window.clearInterval(pollTimer);
 });
@@ -176,6 +193,9 @@ async function runCustom(): Promise<void> {
     actionError.value = null;
     runningCustom.value = true;
     bottomTab.value = 'custom';
+    if (isMobileViewport.value) {
+        mobileTab.value = 'output';
+    }
     try {
         const { data } = await axios.post(
             route('student.ide.run', [props.session.id, props.problem.id]),
@@ -201,6 +221,9 @@ async function submitSolution(): Promise<void> {
     actionError.value = null;
     submitting.value = true;
     bottomTab.value = 'verdict';
+    if (isMobileViewport.value) {
+        mobileTab.value = 'output';
+    }
     try {
         const { data } = await axios.post(
             route('student.ide.submit', [props.session.id, props.problem.id]),
@@ -244,24 +267,25 @@ function verdictClass(verdict: string): string {
 <template>
     <Head :title="`${problem.label}. ${problem.title}`" />
 
-    <div class="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-        <!-- Top IDE Toolbar -->
-        <header class="flex h-13 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4">
-            <div class="flex items-center gap-3">
+    <div class="flex h-dvh flex-col overflow-hidden bg-slate-950 text-slate-100">
+        <!-- Top IDE Toolbar (Responsive) -->
+        <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/95 px-3 py-2 lg:h-13 lg:flex-nowrap lg:px-4 lg:py-0">
+            <div class="flex min-w-0 items-center gap-2">
                 <Link
                     :href="route('student.sessions.show', session.id)"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:text-white"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
                 >
                     <ArrowLeft class="h-3.5 w-3.5" />
-                    {{ session.title }}
+                    <span class="hidden max-w-[180px] truncate sm:inline">{{ session.title }}</span>
+                    <span class="sm:hidden">Back</span>
                 </Link>
 
-                <div class="hidden items-center gap-1 sm:flex">
+                <div class="flex items-center gap-1 overflow-x-auto">
                     <Link
                         v-for="p in session.problems"
                         :key="p.id"
                         :href="route('student.ide.solve', [session.id, p.id])"
-                        class="rounded px-2.5 py-1 font-mono text-xs font-semibold transition"
+                        class="shrink-0 rounded px-2.5 py-1 font-mono text-xs font-semibold transition"
                         :class="p.id === problem.id ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'"
                     >
                         {{ p.label }}
@@ -269,15 +293,16 @@ function verdictClass(verdict: string): string {
                 </div>
             </div>
 
-            <div class="flex items-center gap-3">
-                <span class="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-3 py-1 font-mono text-xs text-indigo-300">
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1 font-mono text-xs text-indigo-300">
                     <Clock class="h-3.5 w-3.5" />
                     {{ countdown }}
                 </span>
 
                 <select
                     v-model="selectedLanguageId"
-                    class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                    aria-label="Programming language"
+                    class="max-w-[130px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white focus:border-indigo-500 focus:outline-none sm:max-w-none sm:px-2.5"
                 >
                     <option v-for="lang in languages" :key="lang.id" :value="lang.id">
                         {{ lang.name }}
@@ -293,11 +318,12 @@ function verdictClass(verdict: string): string {
                     <RotateCcw class="h-3.5 w-3.5" />
                 </button>
 
+                <!-- Desktop Run & Submit buttons (Mobile uses sticky bottom bar below) -->
                 <button
                     v-if="session.allow_custom_run"
                     type="button"
                     :disabled="runningCustom"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+                    class="hidden items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60 lg:inline-flex"
                     @click="runCustom"
                 >
                     <Play class="h-3.5 w-3.5 text-emerald-400" />
@@ -307,7 +333,7 @@ function verdictClass(verdict: string): string {
                 <button
                     type="button"
                     :disabled="submitting || !session.is_accepting_submissions"
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    class="hidden items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 lg:inline-flex"
                     @click="submitSolution"
                 >
                     <Send class="h-3.5 w-3.5" />
@@ -316,11 +342,52 @@ function verdictClass(verdict: string): string {
             </div>
         </header>
 
-        <!-- Main Split Workspace -->
+        <!-- Mobile Primary Workspace Tab Switcher (< lg) -->
+        <div class="grid shrink-0 grid-cols-3 border-b border-slate-800 bg-slate-900/80 lg:hidden">
+            <button
+                type="button"
+                class="flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition"
+                :class="mobileTab === 'problem' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400'"
+                @click="mobileTab = 'problem'"
+            >
+                <BookOpen class="h-3.5 w-3.5" />
+                Problem {{ problem.label }}
+            </button>
+            <button
+                type="button"
+                class="flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition"
+                :class="mobileTab === 'code' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400'"
+                @click="mobileTab = 'code'"
+            >
+                <Code2 class="h-3.5 w-3.5" />
+                Code
+            </button>
+            <button
+                type="button"
+                class="flex items-center justify-center gap-1.5 border-b-2 py-2.5 text-xs font-semibold transition"
+                :class="mobileTab === 'output' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400'"
+                @click="mobileTab = 'output'"
+            >
+                <Terminal class="h-3.5 w-3.5" />
+                Output
+                <span
+                    v-if="latestSubmission"
+                    class="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                    :class="verdictClass(latestSubmission.verdict)"
+                >
+                    {{ latestSubmission.verdict }}
+                </span>
+            </button>
+        </div>
+
+        <!-- Main Workspace: 3 Full-Height Views on Mobile, Split-Pane on Desktop (lg+) -->
         <div class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
             <!-- Left Pane: Problem Statement & Submissions -->
-            <div class="flex min-h-0 flex-col border-r border-slate-800 bg-slate-950 lg:col-span-5">
-                <div class="flex border-b border-slate-800 bg-slate-900/50 px-4">
+            <div
+                class="min-h-0 flex-col border-slate-800 bg-slate-950 lg:col-span-5 lg:flex lg:border-r"
+                :class="mobileTab === 'problem' ? 'flex' : 'hidden'"
+            >
+                <div class="hidden border-b border-slate-800 bg-slate-900/50 px-4 lg:flex">
                     <button
                         type="button"
                         class="border-b-2 px-3 py-2.5 text-xs font-semibold transition"
@@ -339,9 +406,9 @@ function verdictClass(verdict: string): string {
                     </button>
                 </div>
 
-                <div v-if="leftTab === 'statement'" class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+                <div v-if="leftTab === 'statement' || isMobileViewport" class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
                     <div>
-                        <h1 class="text-xl font-bold text-white">{{ problem.label }}. {{ problem.title }}</h1>
+                        <h1 class="text-lg font-bold text-white sm:text-xl">{{ problem.label }}. {{ problem.title }}</h1>
                         <p class="mt-1 font-mono text-xs text-slate-400">
                             Time Limit: {{ (problem.time_limit_ms / 1000).toFixed(2) }} s · Memory Limit: {{ Math.round(problem.memory_limit_kb / 1024) }} MB
                         </p>
@@ -388,9 +455,18 @@ function verdictClass(verdict: string): string {
                             </div>
                         </div>
                     </div>
+
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600/20 py-3 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30 lg:hidden"
+                        @click="mobileTab = 'code'"
+                    >
+                        <Code2 class="h-4 w-4" />
+                        Start Writing Code
+                    </button>
                 </div>
 
-                <!-- Submissions Tab -->
+                <!-- Desktop Submissions Tab -->
                 <div v-else class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
                     <div v-if="submissionList.length === 0" class="py-10 text-center text-xs text-slate-500">
                         You haven't submitted a solution for this problem yet.
@@ -436,18 +512,47 @@ function verdictClass(verdict: string): string {
                 </div>
             </div>
 
-            <!-- Right Pane: Monaco Editor + Bottom Console/Verdict Drawer -->
-            <div class="flex min-h-0 flex-col lg:col-span-7">
-                <div class="min-h-0 flex-1 bg-[#1e1e1e]">
-                    <MonacoCodeEditor
-                        v-model="code"
-                        :language="selectedLanguage?.monaco_language ?? 'cpp'"
-                    />
+            <!-- Right Pane: Code Editor + Output/Verdict Drawer -->
+            <div
+                class="min-h-0 flex-col lg:col-span-7 lg:flex"
+                :class="mobileTab === 'code' || mobileTab === 'output' ? 'flex' : 'hidden'"
+            >
+                <!-- Code Editor Area (full height on mobile `code` tab, flex-1 on desktop) -->
+                <div
+                    class="min-h-0 flex-1 flex-col bg-[#1e1e1e] lg:flex"
+                    :class="mobileTab === 'code' ? 'flex' : 'hidden'"
+                >
+                    <!-- Mobile Editor Mode Toggle (Touch Editor vs Monaco for external keyboard) -->
+                    <div class="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/70 px-3 py-1.5 text-[11px] text-slate-400 lg:hidden">
+                        <span>{{ useTouchEditor ? 'Mobile Touch Editor' : 'Monaco Desktop Editor' }}</span>
+                        <button
+                            type="button"
+                            class="font-medium text-indigo-400 hover:text-indigo-300"
+                            @click="preferMonacoOnMobile = !preferMonacoOnMobile"
+                        >
+                            Switch to {{ useTouchEditor ? 'Monaco' : 'Touch Editor' }}
+                        </button>
+                    </div>
+
+                    <div class="min-h-0 flex-1">
+                        <MobileCodeEditor
+                            v-if="useTouchEditor"
+                            v-model="code"
+                        />
+                        <MonacoCodeEditor
+                            v-else
+                            v-model="code"
+                            :language="selectedLanguage?.monaco_language ?? 'cpp'"
+                        />
+                    </div>
                 </div>
 
-                <!-- Bottom Drawer -->
-                <div class="flex h-60 shrink-0 flex-col border-t border-slate-800 bg-slate-900/90">
-                    <div class="flex items-center justify-between border-b border-slate-800 px-4">
+                <!-- Output & Verdicts Area (full height on mobile `output` tab, h-60 bottom drawer on desktop) -->
+                <div
+                    class="min-h-0 flex-1 flex-col border-slate-800 bg-slate-900/90 lg:flex lg:h-60 lg:flex-none lg:border-t"
+                    :class="mobileTab === 'output' ? 'flex' : 'hidden'"
+                >
+                    <div class="flex shrink-0 items-center justify-between border-b border-slate-800 px-3 sm:px-4">
                         <div class="flex gap-1">
                             <button
                                 v-if="session.allow_custom_run"
@@ -457,7 +562,7 @@ function verdictClass(verdict: string): string {
                                 @click="bottomTab = 'custom'"
                             >
                                 <Terminal class="mr-1 inline h-3.5 w-3.5" />
-                                Custom Input Runner
+                                Custom Input
                             </button>
                             <button
                                 type="button"
@@ -465,11 +570,11 @@ function verdictClass(verdict: string): string {
                                 :class="bottomTab === 'verdict' ? 'border-indigo-500 text-white' : 'border-transparent text-slate-400'"
                                 @click="bottomTab = 'verdict'"
                             >
-                                Latest Verdict
+                                Verdicts ({{ submissionList.length }})
                             </button>
                         </div>
 
-                        <p v-if="actionError" class="text-xs text-rose-400">{{ actionError }}</p>
+                        <p v-if="actionError" class="truncate text-xs text-rose-400">{{ actionError }}</p>
                     </div>
 
                     <div v-if="bottomTab === 'custom' && session.allow_custom_run" class="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 sm:grid-cols-2">
@@ -477,7 +582,8 @@ function verdictClass(verdict: string): string {
                             <label class="text-[11px] font-semibold text-slate-400">Standard Input (stdin)</label>
                             <textarea
                                 v-model="customInput"
-                                class="mt-1 min-h-0 flex-1 rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+                                rows="4"
+                                class="mt-1 min-h-0 flex-1 rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-sm text-slate-200 focus:border-indigo-500 focus:outline-none sm:text-xs"
                             />
                         </div>
 
@@ -488,47 +594,82 @@ function verdictClass(verdict: string): string {
                                     {{ customOutput.status_description }} · {{ customOutput.time_ms ?? 0 }} ms
                                 </span>
                             </div>
-                            <pre class="mt-1 min-h-0 flex-1 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-emerald-300">{{
+                            <pre class="mt-1 min-h-[100px] flex-1 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-2.5 font-mono text-xs text-emerald-300">{{
                                 customOutput
                                     ? (customOutput.compile_output || customOutput.stderr || customOutput.stdout || '(empty output)')
-                                    : 'Click "Run Code" to test your program against custom input.'
+                                    : 'Tap "Run Code" to test your program against custom input.'
                             }}</pre>
                         </div>
                     </div>
 
-                    <div v-else class="min-h-0 flex-1 overflow-y-auto p-4 text-xs">
-                        <div v-if="!latestSubmission" class="text-slate-500">
-                            Click <strong>Submit</strong> to evaluate your solution across all subtasks.
+                    <div v-else class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+                        <div v-if="actionError" class="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-rose-200">
+                            {{ actionError }}
                         </div>
-                        <div v-else class="space-y-3">
-                            <div class="flex items-center justify-between">
-                                <span class="font-semibold text-white">Submission #{{ latestSubmission.id }}</span>
-                                <span class="rounded px-2.5 py-0.5 font-mono font-semibold" :class="verdictClass(latestSubmission.verdict)">
-                                    {{ latestSubmission.verdict }}{{ latestSubmission.total_score !== null ? ` (${latestSubmission.total_score} pts)` : '' }}
-                                </span>
-                            </div>
 
-                            <div v-if="latestSubmission.subtasks.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <div
-                                    v-for="st in latestSubmission.subtasks"
-                                    :key="st.subtask_id"
-                                    class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-[11px]"
-                                >
-                                    <span class="truncate text-slate-300">{{ st.name }}</span>
-                                    <span class="rounded px-1.5 py-0.5 font-semibold" :class="verdictClass(st.verdict)">
-                                        {{ st.verdict }}{{ !st.is_sample ? ` ${st.earned_points}/${st.points}` : '' }}
+                        <div v-if="!latestSubmission" class="text-slate-500">
+                            Tap <strong>Submit</strong> to evaluate your solution across all subtasks.
+                        </div>
+
+                        <template v-else>
+                            <div
+                                v-for="sub in (isMobileViewport ? submissionList : [latestSubmission])"
+                                :key="sub.id"
+                                class="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5"
+                            >
+                                <div class="flex items-center justify-between">
+                                    <span class="font-semibold text-white">Submission #{{ sub.id }}</span>
+                                    <span class="rounded px-2.5 py-0.5 font-mono font-semibold" :class="verdictClass(sub.verdict)">
+                                        {{ sub.verdict }}{{ sub.total_score !== null ? ` (${sub.total_score} pts)` : '' }}
                                     </span>
                                 </div>
-                            </div>
 
-                            <pre
-                                v-if="latestSubmission.compile_output"
-                                class="overflow-x-auto rounded-lg border border-purple-500/30 bg-purple-950/30 p-3 font-mono text-[11px] text-purple-200"
-                            >{{ latestSubmission.compile_output }}</pre>
-                        </div>
+                                <div v-if="sub.subtasks.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <div
+                                        v-for="st in sub.subtasks"
+                                        :key="st.subtask_id"
+                                        class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono text-[11px]"
+                                    >
+                                        <span class="truncate text-slate-300">{{ st.name }}</span>
+                                        <span class="rounded px-1.5 py-0.5 font-semibold" :class="verdictClass(st.verdict)">
+                                            {{ st.verdict }}{{ !st.is_sample ? ` ${st.earned_points}/${st.points}` : '' }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <pre
+                                    v-if="sub.compile_output"
+                                    class="overflow-x-auto rounded-lg border border-purple-500/30 bg-purple-950/30 p-3 font-mono text-[11px] text-purple-200"
+                                >{{ sub.compile_output }}</pre>
+                            </div>
+                        </template>
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- Sticky Thumb-Friendly Mobile Action Footer (< lg) -->
+        <footer class="flex shrink-0 items-center gap-2 border-t border-slate-800 bg-slate-900/95 px-3 py-2.5 lg:hidden">
+            <button
+                v-if="session.allow_custom_run"
+                type="button"
+                :disabled="runningCustom"
+                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2.5 text-sm font-semibold text-white active:bg-slate-700 disabled:opacity-60"
+                @click="runCustom"
+            >
+                <Play class="h-4 w-4 text-emerald-400" />
+                {{ runningCustom ? 'Running...' : 'Run Code' }}
+            </button>
+
+            <button
+                type="button"
+                :disabled="submitting || !session.is_accepting_submissions"
+                class="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white active:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                @click="submitSolution"
+            >
+                <Send class="h-4 w-4" />
+                {{ submitting ? 'Submitting...' : 'Submit' }}
+            </button>
+        </footer>
     </div>
 </template>

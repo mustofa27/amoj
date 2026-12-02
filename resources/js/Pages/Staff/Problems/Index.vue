@@ -152,7 +152,7 @@ function statusBadge(status: ValidationStatus): string {
                 </div>
             </form>
 
-            <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+            <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
                 <div v-if="problems.data.length === 0" class="p-12 text-center">
                     <BookOpen class="mx-auto h-10 w-10 text-slate-600" />
                     <h3 class="mt-3 text-sm font-semibold text-white">No problems found</h3>

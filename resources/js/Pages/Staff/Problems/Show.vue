@@ -243,7 +243,7 @@ function verdictPillClass(verdict: string): string {
                 </div>
             </div>
 
-            <div class="flex gap-1 border-b border-slate-800">
+            <div class="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-slate-800">
                 <button
                     type="button"
                     class="border-b-2 px-4 py-2.5 text-sm font-medium transition"
