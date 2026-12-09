@@ -11,8 +11,16 @@ return [
     'scopes' => (string) env('SSO_SCOPES', 'openid profile email'),
     'timeout_seconds' => (int) env('SSO_TIMEOUT', 15),
 
-    // Send signed POST /sso/backchannel/logout when an SSO user signs out of AMOJ
+    // Front-channel RP-Initiated Single Logout (GET /oauth/logout) on browser sign-out
+    'frontchannel_logout' => (bool) env('SSO_FRONTCHANNEL_LOGOUT', true),
+    'post_logout_redirect_uri' => (string) env(
+        'SSO_POST_LOGOUT_REDIRECT_URI',
+        rtrim((string) env('APP_URL', 'http://localhost:8000'), '/').'/login'
+    ),
+
+    // Server-to-server backchannel logout fallback (POST /sso/backchannel/logout) when frontchannel_logout is false
     'trigger_backchannel_logout' => (bool) env('SSO_TRIGGER_BACKCHANNEL_LOGOUT', true),
+    'backchannel_max_skew_seconds' => (int) env('SSO_BACKCHANNEL_MAX_SKEW_SECONDS', 300),
 
     // Role mapping from SSO roles[].slug (comma-separated in env)
     'lecturer_roles' => array_values(array_filter(array_map(

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class LoginController extends Controller
 {
@@ -62,7 +63,7 @@ class LoginController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
-    public function destroy(Request $request, PolteraSsoClient $sso): RedirectResponse
+    public function destroy(Request $request, PolteraSsoClient $sso): RedirectResponse|SymfonyResponse
     {
         $user = $request->user();
         $wasSsoSession = $request->session()->has('sso.authenticated_at');
@@ -72,7 +73,13 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        if ($user && $wasSsoSession) {
+        if ($user && $wasSsoSession && $sso->isConfigured()) {
+            if ($sso->isFrontChannelLogoutEnabled()) {
+                // Use Inertia::location() so Inertia XHR POSTs receive 409 + X-Inertia-Location
+                // for a full top-level browser redirect to SSO, avoiding CORS errors.
+                return Inertia::location($sso->logoutUrl());
+            }
+
             $sso->triggerBackchannelLogout($user);
         }
 

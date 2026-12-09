@@ -19,6 +19,8 @@ class PolteraSsoClient
         private readonly string $redirectUri,
         private readonly string $scopes,
         private readonly int $timeoutSeconds = 15,
+        private readonly bool $frontChannelLogout = true,
+        private readonly string $postLogoutRedirectUri = '',
     ) {}
 
     public static function fromConfig(): self
@@ -31,6 +33,8 @@ class PolteraSsoClient
             redirectUri: (string) config('sso.redirect_uri', ''),
             scopes: (string) config('sso.scopes', 'openid profile email'),
             timeoutSeconds: (int) config('sso.timeout_seconds', 15),
+            frontChannelLogout: (bool) config('sso.frontchannel_logout', true),
+            postLogoutRedirectUri: trim((string) config('sso.post_logout_redirect_uri', '')),
         );
     }
 
@@ -41,6 +45,11 @@ class PolteraSsoClient
             && $this->clientId !== ''
             && $this->clientSecret !== ''
             && $this->redirectUri !== '';
+    }
+
+    public function isFrontChannelLogoutEnabled(): bool
+    {
+        return $this->isConfigured() && $this->frontChannelLogout;
     }
 
     public function hasApplicationCredentials(): bool
@@ -90,6 +99,28 @@ class PolteraSsoClient
         );
 
         return "{$this->baseUrl}/oauth/authorize?{$query}";
+    }
+
+    /**
+     * Build the Front-Channel RP-Initiated Single Logout URL (GET /oauth/logout).
+     */
+    public function logoutUrl(?string $postLogoutRedirectUri = null): string
+    {
+        $redirectTarget = $postLogoutRedirectUri !== null
+            ? trim($postLogoutRedirectUri)
+            : $this->postLogoutRedirectUri;
+
+        $params = [
+            'client_id' => $this->clientId,
+        ];
+
+        if ($redirectTarget !== '') {
+            $params['post_logout_redirect_uri'] = $redirectTarget;
+        }
+
+        $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+
+        return "{$this->baseUrl}/oauth/logout?{$query}";
     }
 
     /**

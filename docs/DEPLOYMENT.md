@@ -90,11 +90,12 @@ crontab -e
 
 1. Register AMOJ in the **Poltera SSO Admin Panel**:
    - **Name**: `AMOJ Online Judge`
-   - **Redirect URI**: `https://amoj.poltera.ac.id/auth/sso/callback`
-   - **Logout URI**: `https://amoj.poltera.ac.id/auth/sso/logout`
+   - **Redirect URI (`redirect_uri`)**: `https://amoj.poltera.ac.id/auth/sso/callback`
+   - **Backchannel Logout URI (`backchannel_logout_uri`)**: `https://amoj.poltera.ac.id/auth/sso/logout`
+   - **Post-Logout Redirect URIs (`post_logout_redirect_uris`)**: `https://amoj.poltera.ac.id/login`
    - **Allowed Scopes**: `openid`, `profile`, `email`
    - **Allowed User Types**: `student` and `employee`
-   - **Role Assignments**: assign the lecturer / TA / student roles allowed to access AMOJ.
+   - **Role Assignments**: assign the application-scoped lecturer / TA / student roles allowed to access AMOJ.
 2. Add the generated credentials to `/opt/amoj/.env`:
    ```dotenv
    SSO_ENABLED=true
@@ -104,7 +105,10 @@ crontab -e
    SSO_CLIENT_SECRET=<YOUR_CLIENT_SECRET>
    SSO_REDIRECT_URI=https://amoj.poltera.ac.id/auth/sso/callback
    SSO_SCOPES="openid profile email"
+   SSO_FRONTCHANNEL_LOGOUT=true
+   SSO_POST_LOGOUT_REDIRECT_URI=https://amoj.poltera.ac.id/login
    SSO_TRIGGER_BACKCHANNEL_LOGOUT=true
+   SSO_BACKCHANNEL_MAX_SKEW_SECONDS=300
    ```
 3. Refresh Laravel config cache:
    ```bash

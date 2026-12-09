@@ -27,7 +27,10 @@ class PolteraSsoTest extends TestCase
             'sso.client_secret' => 'super-secret-key',
             'sso.redirect_uri' => 'https://amoj.poltera.ac.id/auth/sso/callback',
             'sso.scopes' => 'openid profile email',
+            'sso.frontchannel_logout' => true,
+            'sso.post_logout_redirect_uri' => 'https://amoj.poltera.ac.id/login',
             'sso.trigger_backchannel_logout' => true,
+            'sso.backchannel_max_skew_seconds' => 300,
         ]);
         $this->app->singleton(PolteraSsoClient::class, fn () => PolteraSsoClient::fromConfig());
     }
@@ -175,14 +178,61 @@ class PolteraSsoTest extends TestCase
         $this->assertSame('25010155', $existing->nim);
     }
 
-    public function test_inbound_and_outbound_backchannel_single_logout_are_idempotent(): void
+    public function test_frontchannel_rp_initiated_single_logout_for_standard_and_inertia_requests(): void
     {
+        Http::fake();
+
+        $ssoUser = User::factory()->student()->create([
+            'sso_sub' => '888',
+            'email' => 'slo.student@poltera.ac.id',
+        ]);
+
+        $expectedLogoutUrl = 'https://sso.poltera.ac.id/oauth/logout'
+            .'?client_id=amoj-client-id'
+            .'&post_logout_redirect_uri=https%3A%2F%2Famoj.poltera.ac.id%2Flogin';
+
+        // 1. Standard browser POST /logout -> 302 external redirect to SSO /oauth/logout
+        $this->actingAs($ssoUser)
+            ->withSession(['sso.authenticated_at' => time() - 30])
+            ->post(route('logout'))
+            ->assertRedirect($expectedLogoutUrl);
+
+        $this->assertGuest();
+
+        // 2. Inertia XHR POST /logout -> 409 Conflict with X-Inertia-Location header
+        $this->actingAs($ssoUser)
+            ->withSession(['sso.authenticated_at' => time() - 30])
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->post(route('logout'))
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', $expectedLogoutUrl);
+
+        $this->assertGuest();
+
+        // Front-channel SLO must not fire a redundant server-to-server backchannel POST
+        Http::assertNothingSent();
+
+        // 3. Non-SSO local user logs out locally without redirecting to SSO
+        $localUser = User::factory()->lecturer()->create();
+
+        $this->actingAs($localUser)
+            ->post(route('logout'))
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+    }
+
+    public function test_inbound_and_fallback_backchannel_single_logout_are_idempotent(): void
+    {
+        config(['sso.frontchannel_logout' => false]);
+        $this->app->singleton(PolteraSsoClient::class, fn () => PolteraSsoClient::fromConfig());
+
         $user = User::factory()->student()->create([
             'sso_sub' => '777',
             'email' => 'sso.user@poltera.ac.id',
         ]);
 
-        // 1. Outbound backchannel logout (409 duplicate handled cleanly without error)
+        // 1. Fallback outbound backchannel logout when frontchannel_logout=false (409 handled cleanly)
         Http::fake([
             'https://sso.poltera.ac.id/sso/backchannel/logout' => Http::response([
                 'message' => 'Duplicate backchannel logout request detected.',
@@ -210,10 +260,11 @@ class PolteraSsoTest extends TestCase
             'event' => 'sso.single_logout',
             'user_id' => 777,
             'user_email' => 'sso.user@poltera.ac.id',
+            'timestamp' => time(),
             'application_slug' => 'amoj',
             'occurred_at' => now()->toIso8601String(),
             'source' => 'https://sso.poltera.ac.id',
-            'method' => 'backchannel',
+            'method' => 'rp_initiated',
         ]);
 
         $this->call('POST', route('sso.backchannel.logout'), [], [], [], [
@@ -222,7 +273,26 @@ class PolteraSsoTest extends TestCase
             'HTTP_X_SSO_EVENT' => 'single_logout',
         ], $rawBody)->assertStatus(401);
 
-        // 3. Valid HMAC signature revokes session & remains idempotent across retries (200 twice)
+        // 3. Inbound backchannel logout rejects stale timestamp outside skew window (422)
+        $staleBody = json_encode([
+            'event' => 'sso.single_logout',
+            'user_id' => 777,
+            'user_email' => 'sso.user@poltera.ac.id',
+            'timestamp' => time() - 600,
+            'application_slug' => 'amoj',
+            'occurred_at' => now()->subMinutes(10)->toIso8601String(),
+            'source' => 'https://sso.poltera.ac.id',
+            'method' => 'rp_initiated',
+        ]);
+        $staleSig = hash_hmac('sha256', $staleBody, 'super-secret-key');
+
+        $this->call('POST', route('sso.backchannel.logout'), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_SSO_SIGNATURE' => $staleSig,
+            'HTTP_X_SSO_EVENT' => 'single_logout',
+        ], $staleBody)->assertStatus(422);
+
+        // 4. Valid HMAC signature + fresh timestamp revokes session & remains idempotent across retries (200 twice)
         $validSig = hash_hmac('sha256', $rawBody, 'super-secret-key');
 
         for ($attempt = 1; $attempt <= 2; $attempt++) {

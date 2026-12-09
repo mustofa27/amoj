@@ -160,7 +160,7 @@ class SsoAuthController extends Controller
 
     /**
      * Inbound Backchannel Single Logout webhook called by Poltera SSO.
-     * Endpoint registered in SSO Admin Panel as `logout_uri`: https://amoj.poltera.ac.id/auth/sso/logout
+     * Endpoint registered in SSO Admin Panel as `backchannel_logout_uri`: https://amoj.poltera.ac.id/auth/sso/logout
      * Must remain fast (< 5s) and idempotent across SSO's automatic delivery retries.
      */
     public function backchannelLogout(Request $request, PolteraSsoClient $sso): JsonResponse
@@ -184,6 +184,18 @@ class SsoAuthController extends Controller
         $payload = json_decode($rawBody, true);
         if (! is_array($payload)) {
             return response()->json(['message' => 'Invalid JSON payload.'], 400);
+        }
+
+        $maxSkew = (int) config('sso.backchannel_max_skew_seconds', 300);
+        if ($maxSkew > 0 && array_key_exists('timestamp', $payload) && $payload['timestamp'] !== null) {
+            if (! is_numeric($payload['timestamp']) || abs(time() - (int) $payload['timestamp']) > $maxSkew) {
+                Log::warning('Poltera SSO backchannel logout rejected: timestamp out of allowed window.', [
+                    'ip' => $request->ip(),
+                    'timestamp' => $payload['timestamp'],
+                ]);
+
+                return response()->json(['message' => 'Request timestamp is out of allowed window.'], 422);
+            }
         }
 
         $ssoUserId = isset($payload['user_id']) ? trim((string) $payload['user_id']) : '';
