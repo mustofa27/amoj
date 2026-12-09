@@ -21,9 +21,9 @@ class CurriculumProblemBankSeeder extends Seeder
             ->first()
             ?? User::query()->orderBy('id')->first();
 
-        $cpp = Language::query()->where('slug', 'cpp-gpp')->first();
+        $cLang = Language::query()->where('slug', 'c-gcc')->first();
 
-        if (! $author || ! $cpp) {
+        if (! $author || ! $cLang) {
             $this->command?->error('Ensure at least one Lecturer user and LanguageSeeder exist before running CurriculumProblemBankSeeder.');
 
             return;
@@ -51,7 +51,7 @@ class CurriculumProblemBankSeeder extends Seeder
                 'time_limit_ms' => $def['time_limit_ms'],
                 'memory_limit_kb' => $def['memory_limit_kb'],
                 'starter_code' => $def['starter_code'],
-                'reference_language_id' => $cpp->id,
+                'reference_language_id' => $cLang->id,
                 'reference_code' => $def['reference_code'],
                 'validation_status' => ValidationStatus::Unverified,
                 'is_published' => false,
@@ -93,9 +93,9 @@ class CurriculumProblemBankSeeder extends Seeder
                 'statement_md' => "Write a program that reads a user's name from standard input and outputs a welcome message in the format:\n\n`Welcome <name>`",
                 'input_format_md' => 'A single line containing a non-empty string $S$ representing the name (may contain spaces in Subtask 2).',
                 'output_format_md' => 'Output a single line: `Welcome ` followed by the exact input name.',
-                'constraints_md' => "- **Subtask 1 (50 points):** Single-word name with no spaces ($1 \\le |S| \\le 50$)\n- **Subtask 2 (50 points):** Full name that may contain spaces ($1 \\le |S| \\le 100$, use `getline`)",
-                'starter_code' => "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string name;\n    // TODO: read name and print Welcome <name>\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    string name;\n    if (getline(cin, name)) {\n        if (!name.empty() && name.back() == '\\r') name.pop_back();\n        cout << \"Welcome \" << name << '\\n';\n    }\n    return 0;\n}\n",
+                'constraints_md' => "- **Subtask 1 (50 points):** Single-word name with no spaces ($1 \\le |S| \\le 50$)\n- **Subtask 2 (50 points):** Full name that may contain spaces ($1 \\le |S| \\le 100$, use `fgets`)",
+                'starter_code' => "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char name[256];\n    /* TODO: read name and print Welcome <name> */\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char name[512];\n    if (fgets(name, sizeof(name), stdin) != NULL) {\n        name[strcspn(name, \"\\r\\n\")] = '\\0';\n        printf(\"Welcome %s\\n\", name);\n    }\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -143,8 +143,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => 'A single line containing one integer $N$.',
                 'output_format_md' => 'Output a single integer equal to $2N$.',
                 'constraints_md' => "- **Subtask 1 (50 points):** \$-10^9 \\le N \\le 10^9\$\n- **Subtask 2 (50 points):** \$-4 \\times 10^{18} \\le N \\le 4 \\times 10^{18}\$ (requires 64-bit `long long`)",
-                'starter_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    // TODO: read n and output n * 2\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    if (cin >> n) {\n        cout << (n * 2LL) << '\\n';\n    }\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n\nint main(void) {\n    long long n;\n    /* TODO: read n and output n * 2 */\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n\nint main(void) {\n    long long n;\n    if (scanf(\"%lld\", &n) == 1) {\n        printf(\"%lld\\n\", n * 2LL);\n    }\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -192,8 +192,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => 'A single integer $N$.',
                 'output_format_md' => 'Output `EVEN` if $N$ is even, or `ODD` if $N$ is odd (exact uppercase).',
                 'constraints_md' => "- **Subtask 1 (50 points):** \$0 \\le N \\le 10^6\$\n- **Subtask 2 (50 points):** \$-10^{18} \\le N \\le 10^{18}\$ (watch out for negative odd numbers where `N % 2 == -1` in C/C++!)",
-                'starter_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    cin >> n;\n    // TODO: print EVEN or ODD\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long n;\n    if (cin >> n) {\n        cout << (n % 2 == 0 ? \"EVEN\" : \"ODD\") << '\\n';\n    }\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n\nint main(void) {\n    long long n;\n    if (scanf(\"%lld\", &n) != 1) return 0;\n    /* TODO: print EVEN or ODD */\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n\nint main(void) {\n    long long n;\n    if (scanf(\"%lld\", &n) == 1) {\n        puts(n % 2 == 0 ? \"EVEN\" : \"ODD\");\n    }\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -241,8 +241,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => 'A single line containing two space-separated integers $A$ and $B$.',
                 'output_format_md' => 'Output `YES` if $A$ is a factor of $B$, otherwise output `NO`.',
                 'constraints_md' => "- **Subtask 1 (60 points):** \$1 \\le A, B \\le 10^9\$\n- **Subtask 2 (40 points):** \$-10^{18} \\le A, B \\le 10^{18}\$, including edge cases with \$A = 0\$ and \$B = 0\$",
-                'starter_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long a, b;\n    cin >> a >> b;\n    // TODO: check if a is a factor of b (guard against a == 0!)\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    long long a, b;\n    if (cin >> a >> b) {\n        if (a != 0 && b % a == 0) {\n            cout << \"YES\\n\";\n        } else {\n            cout << \"NO\\n\";\n        }\n    }\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n\nint main(void) {\n    long long a, b;\n    if (scanf(\"%lld %lld\", &a, &b) != 2) return 0;\n    /* TODO: check if a is a factor of b (guard against a == 0!) */\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n\nint main(void) {\n    long long a, b;\n    if (scanf(\"%lld %lld\", &a, &b) == 2) {\n        if (a != 0 && b % a == 0) {\n            puts(\"YES\");\n        } else {\n            puts(\"NO\");\n        }\n    }\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -293,8 +293,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => 'A single positive integer $N$.',
                 'output_format_md' => 'Output $N$ lines, each containing $N$ `*` characters.',
                 'constraints_md' => "- **Subtask 1 (50 points):** \$1 \\le N \\le 5\$\n- **Subtask 2 (50 points):** \$1 \\le N \\le 50\$",
-                'starter_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    // TODO: print an n x n square of '*'\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    if (cin >> n) {\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < n; ++j) {\n                cout << '*';\n            }\n            cout << '\\n';\n        }\n    }\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    /* TODO: print an n x n square of '*' */\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) == 1) {\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < n; ++j) {\n                putchar('*');\n            }\n            putchar('\\n');\n        }\n    }\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -342,8 +342,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => 'A single positive integer $N$.',
                 'output_format_md' => 'Output $N$ lines where the $i$-th line contains $i$ `*` characters.',
                 'constraints_md' => "- **Subtask 1 (50 points):** \$1 \\le N \\le 5\$\n- **Subtask 2 (50 points):** \$1 \\le N \\le 50\$",
-                'starter_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    cin >> n;\n    // TODO: print triangle of height and base n\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\nusing namespace std;\n\nint main() {\n    int n;\n    if (cin >> n) {\n        for (int i = 1; i <= n; ++i) {\n            for (int j = 0; j < i; ++j) {\n                cout << '*';\n            }\n            cout << '\\n';\n        }\n    }\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    /* TODO: print triangle of height and base n */\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) == 1) {\n        for (int i = 1; i <= n; ++i) {\n            for (int j = 0; j < i; ++j) {\n                putchar('*');\n            }\n            putchar('\\n');\n        }\n    }\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -391,8 +391,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => "- Line 1: an integer \$N\$ (the length of both vectors)\n- Line 2: \$N\$ space-separated integers \$a_1, a_2, \\dots, a_N\$\n- Line 3: \$N\$ space-separated integers \$b_1, b_2, \\dots, b_N\$",
                 'output_format_md' => 'Output a single integer: the dot product of $\mathbf{A}$ and $\mathbf{B}$.',
                 'constraints_md' => "- **Subtask 1 (50 points):** \$1 \\le N \\le 100\$, \$|a_i|, |b_i| \\le 1\\,000\$\n- **Subtask 2 (50 points):** \$1 \\le N \\le 10^5\$, \$|a_i|, |b_i| \\le 10^6\$ (use 64-bit `long long`)",
-                'starter_code' => "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    cin >> n;\n    vector<long long> a(n), b(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    for (int i = 0; i < n; ++i) cin >> b[i];\n\n    // TODO: compute and print dot product\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<long long> a(n), b(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    for (int i = 0; i < n; ++i) cin >> b[i];\n\n    long long dot = 0;\n    for (int i = 0; i < n; ++i) {\n        dot += a[i] * b[i];\n    }\n    cout << dot << '\\n';\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n\n    long long *a = malloc((size_t)n * sizeof(long long));\n    long long *b = malloc((size_t)n * sizeof(long long));\n    if (a == NULL || b == NULL) {\n        free(a);\n        free(b);\n        return 1;\n    }\n    for (int i = 0; i < n; ++i) scanf(\"%lld\", &a[i]);\n    for (int i = 0; i < n; ++i) scanf(\"%lld\", &b[i]);\n\n    /* TODO: compute and print dot product */\n    free(a);\n    free(b);\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0) return 0;\n\n    long long *a = malloc((size_t)n * sizeof(long long));\n    long long *b = malloc((size_t)n * sizeof(long long));\n    if (a == NULL || b == NULL) {\n        free(a);\n        free(b);\n        return 1;\n    }\n\n    for (int i = 0; i < n; ++i) {\n        if (scanf(\"%lld\", &a[i]) != 1) {\n            free(a);\n            free(b);\n            return 0;\n        }\n    }\n    for (int i = 0; i < n; ++i) {\n        if (scanf(\"%lld\", &b[i]) != 1) {\n            free(a);\n            free(b);\n            return 0;\n        }\n    }\n\n    long long dot = 0;\n    for (int i = 0; i < n; ++i) {\n        dot += a[i] * b[i];\n    }\n    printf(\"%lld\\n\", dot);\n\n    free(a);\n    free(b);\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -440,8 +440,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => "- Line 1: three space-separated integers \$R\$, \$K\$, and \$C\$\n- Next \$R\$ lines: \$K\$ space-separated integers per line representing matrix \$A\$\n- Next \$K\$ lines: \$C\$ space-separated integers per line representing matrix \$B\$",
                 'output_format_md' => 'Output $R$ lines, each containing $C$ space-separated integers representing the product matrix $M = A \times B$.',
                 'constraints_md' => "- **Subtask 1 (50 points):** \$1 \\le R, K, C \\le 10\$, \$|A_{i,t}|, |B_{t,j}| \\le 100\$\n- **Subtask 2 (50 points):** \$1 \\le R, K, C \\le 100\$, \$|A_{i,t}|, |B_{t,j}| \\le 10^4\$ (use `long long`)",
-                'starter_code' => "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int r, k, c;\n    cin >> r >> k >> c;\n    vector<vector<long long>> a(r, vector<long long>(k));\n    vector<vector<long long>> b(k, vector<long long>(c));\n    for (int i = 0; i < r; ++i)\n        for (int t = 0; t < k; ++t) cin >> a[i][t];\n    for (int t = 0; t < k; ++t)\n        for (int j = 0; j < c; ++j) cin >> b[t][j];\n\n    // TODO: compute and print M = A * B\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int r, k, c;\n    if (!(cin >> r >> k >> c)) return 0;\n    vector<vector<long long>> a(r, vector<long long>(k));\n    vector<vector<long long>> b(k, vector<long long>(c));\n    for (int i = 0; i < r; ++i)\n        for (int t = 0; t < k; ++t) cin >> a[i][t];\n    for (int t = 0; t < k; ++t)\n        for (int j = 0; j < c; ++j) cin >> b[t][j];\n\n    for (int i = 0; i < r; ++i) {\n        for (int j = 0; j < c; ++j) {\n            long long sum = 0;\n            for (int t = 0; t < k; ++t) {\n                sum += a[i][t] * b[t][j];\n            }\n            if (j > 0) cout << ' ';\n            cout << sum;\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int r, k, c;\n    if (scanf(\"%d %d %d\", &r, &k, &c) != 3) return 0;\n\n    long long *a = malloc((size_t)r * (size_t)k * sizeof(long long));\n    long long *b = malloc((size_t)k * (size_t)c * sizeof(long long));\n    if (a == NULL || b == NULL) {\n        free(a);\n        free(b);\n        return 1;\n    }\n    for (int i = 0; i < r * k; ++i) scanf(\"%lld\", &a[i]);\n    for (int i = 0; i < k * c; ++i) scanf(\"%lld\", &b[i]);\n\n    /* TODO: compute and print M = A * B */\n    free(a);\n    free(b);\n    return 0;\n}\n",
+                'reference_code' => "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int r, k, c;\n    if (scanf(\"%d %d %d\", &r, &k, &c) != 3 || r <= 0 || k <= 0 || c <= 0) return 0;\n\n    long long *a = malloc((size_t)r * (size_t)k * sizeof(long long));\n    long long *b = malloc((size_t)k * (size_t)c * sizeof(long long));\n    if (a == NULL || b == NULL) {\n        free(a);\n        free(b);\n        return 1;\n    }\n\n    for (int i = 0; i < r * k; ++i) {\n        if (scanf(\"%lld\", &a[i]) != 1) {\n            free(a);\n            free(b);\n            return 0;\n        }\n    }\n    for (int i = 0; i < k * c; ++i) {\n        if (scanf(\"%lld\", &b[i]) != 1) {\n            free(a);\n            free(b);\n            return 0;\n        }\n    }\n\n    for (int i = 0; i < r; ++i) {\n        for (int j = 0; j < c; ++j) {\n            long long sum = 0;\n            for (int t = 0; t < k; ++t) {\n                sum += a[i * k + t] * b[t * c + j];\n            }\n            if (j > 0) putchar(' ');\n            printf(\"%lld\", sum);\n        }\n        putchar('\\n');\n    }\n\n    free(a);\n    free(b);\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
@@ -511,8 +511,8 @@ class CurriculumProblemBankSeeder extends Seeder
                 'input_format_md' => "- Line 1: an integer \$M\$ (the length of the encryption key vector)\n- Line 2: \$M\$ space-separated non-negative integers \$k_0, k_1, \\dots, k_{M-1}\$\n- Line 3: a single uppercase string \$S\$ (`A`–`Z`, no spaces)",
                 'output_format_md' => 'Output a single line containing the encrypted uppercase string $C$.',
                 'constraints_md' => "- **Subtask 1 (60 points):** \$1 \\le M \\le 100\$, \$1 \\le |S| \\le 1\\,000\$, and no shifted letter exceeds `'Z'` (simple addition `S[i] + K[i % M]` works without wrap-around)\n- **Subtask 2 (40 points):** \$1 \\le M \\le 1\\,000\$, \$1 \\le |S| \\le 10^5\$, \$0 \\le k_j \\le 10^9\$ (requires cyclic `'Z'` → `'A'` wrap-around via `% 26`)",
-                'starter_code' => "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m;\n    cin >> m;\n    vector<long long> key(m);\n    for (int i = 0; i < m; ++i) cin >> key[i];\n    string text;\n    cin >> text;\n\n    // TODO: encrypt text using key repeated cyclically\n    return 0;\n}\n",
-                'reference_code' => "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m;\n    if (!(cin >> m)) return 0;\n    vector<long long> key(m);\n    for (int i = 0; i < m; ++i) cin >> key[i];\n    string text;\n    cin >> text;\n\n    for (size_t i = 0; i < text.size(); ++i) {\n        long long shift = key[i % m] % 26;\n        char encrypted = static_cast<char>('A' + ((text[i] - 'A' + shift) % 26));\n        cout << encrypted;\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+                'starter_code' => "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int m;\n    if (scanf(\"%d\", &m) != 1 || m <= 0) return 0;\n\n    long long *key = malloc((size_t)m * sizeof(long long));\n    if (key == NULL) return 1;\n    for (int i = 0; i < m; ++i) scanf(\"%lld\", &key[i]);\n\n    /* TODO: read uppercase text and encrypt it using key repeated cyclically */\n    free(key);\n    return 0;\n}\n",
+                'reference_code' => "#include <ctype.h>\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    int m;\n    if (scanf(\"%d\", &m) != 1 || m <= 0) return 0;\n\n    long long *key = malloc((size_t)m * sizeof(long long));\n    if (key == NULL) return 1;\n\n    for (int i = 0; i < m; ++i) {\n        if (scanf(\"%lld\", &key[i]) != 1) {\n            free(key);\n            return 0;\n        }\n    }\n\n    int ch;\n    while ((ch = getchar()) != EOF && isspace((unsigned char)ch)) {\n        /* skip leading whitespace */\n    }\n\n    size_t i = 0;\n    while (ch != EOF && !isspace((unsigned char)ch)) {\n        long long shift = key[i % (size_t)m] % 26;\n        char encrypted = (char)('A' + ((ch - 'A' + shift) % 26));\n        putchar(encrypted);\n        ++i;\n        ch = getchar();\n    }\n    putchar('\\n');\n\n    free(key);\n    return 0;\n}\n",
                 'subtasks' => [
                     [
                         'name' => 'Sample Cases',
