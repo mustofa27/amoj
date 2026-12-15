@@ -182,6 +182,18 @@ class LabSessionController extends Controller
             ->with('success', "Session \"{$session->title}\" updated.");
     }
 
+    public function toggleCustomRun(Request $request, LabSession $session): RedirectResponse
+    {
+        abort_unless($request->user()->isLecturer(), 403);
+
+        $next = ! $session->allow_custom_run;
+        $session->update(['allow_custom_run' => $next]);
+
+        $status = $next ? 'enabled' : 'disabled';
+
+        return back()->with('success', "Run Code (custom input) is now {$status} for \"{$session->title}\".");
+    }
+
     public function destroy(Request $request, LabSession $session): RedirectResponse
     {
         abort_unless($request->user()->isLecturer(), 403);

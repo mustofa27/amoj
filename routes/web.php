@@ -81,6 +81,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/sessions/{session}', [LabSessionController::class, 'show'])->name('sessions.show');
         Route::get('/sessions/{session}/edit', [LabSessionController::class, 'edit'])->name('sessions.edit');
         Route::put('/sessions/{session}', [LabSessionController::class, 'update'])->name('sessions.update');
+        Route::patch('/sessions/{session}/custom-run', [LabSessionController::class, 'toggleCustomRun'])->name('sessions.custom-run.toggle');
         Route::delete('/sessions/{session}', [LabSessionController::class, 'destroy'])->name('sessions.destroy');
         Route::get('/sessions/{session}/gradebook.csv', [LabSessionController::class, 'exportGradebook'])->name('sessions.gradebook.csv');
         Route::post('/sessions/{session}/problems', [LabSessionController::class, 'attachProblem'])->name('sessions.problems.attach');

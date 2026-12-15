@@ -320,4 +320,126 @@ class SessionsAndJudgingTest extends TestCase
         $this->assertSame(100, $after->json('submissions.0.total_score'));
         $this->assertCount(2, $after->json('submissions.0.subtasks'));
     }
+
+    public function test_student_can_run_code_during_exam_when_enabled_and_lecturer_can_toggle_it(): void
+    {
+        config(['judge0.base_url' => 'http://judge0-test:2358']);
+        $this->app->singleton(Judge0Client::class, fn () => Judge0Client::fromConfig());
+
+        $lecturer = User::factory()->lecturer()->create();
+        $ta = User::factory()->ta()->create();
+        $student = User::factory()->student()->create();
+        $cpp = Language::where('slug', 'cpp-gpp')->firstOrFail();
+
+        $problem = Problem::create([
+            'author_id' => $lecturer->id,
+            'slug' => 'exam-run-prob',
+            'title' => 'Exam Run Problem',
+            'statement_md' => 'Double the input.',
+            'difficulty' => 'basic',
+            'time_limit_ms' => 1000,
+            'memory_limit_kb' => 262144,
+        ]);
+        $unattached = Problem::create([
+            'author_id' => $lecturer->id,
+            'slug' => 'other-prob',
+            'title' => 'Other Problem',
+            'statement_md' => 'Not in exam.',
+            'difficulty' => 'basic',
+            'time_limit_ms' => 1000,
+            'memory_limit_kb' => 262144,
+        ]);
+
+        $course = Course::create(['code' => 'IF205', 'name' => 'Exam Run Course']);
+        $classroom = Classroom::create([
+            'course_id' => $course->id,
+            'lecturer_id' => $lecturer->id,
+            'semester' => '2026',
+            'name' => 'A',
+            'join_code' => 'RUNEXAM1',
+        ]);
+        $classroom->members()->attach([
+            $ta->id => ['role' => 'ta'],
+            $student->id => ['role' => 'student'],
+        ]);
+
+        $exam = $classroom->labSessions()->create([
+            'title' => 'Midterm With Run Code',
+            'mode' => SessionMode::Exam,
+            'starts_at' => now()->addMinutes(10),
+            'ends_at' => now()->addHours(2),
+            'feedback_policy' => FeedbackPolicy::SampleOnly,
+            'allow_custom_run' => true,
+            'submission_cooldown_sec' => 15,
+            'is_published' => true,
+        ]);
+        $exam->sessionProblems()->create([
+            'problem_id' => $problem->id,
+            'label' => 'A',
+            'order_index' => 1,
+            'max_points' => 100,
+        ]);
+
+        Http::fake([
+            'http://judge0-test:2358/submissions?base64_encoded=true&wait=true' => Http::response([
+                'status' => ['id' => 3, 'description' => 'Accepted'],
+                'stdout' => base64_encode("42\n"),
+                'stderr' => null,
+                'compile_output' => null,
+                'time' => '0.012',
+                'memory' => 2048,
+            ], 200),
+        ]);
+
+        // Blocked before exam starts
+        $this->actingAs($student)->postJson(route('student.ide.run', [$exam, $problem]), [
+            'language_id' => $cpp->id,
+            'source_code' => 'int main(){return 0;}',
+            'stdin' => "21\n",
+        ])->assertForbidden();
+
+        // Start exam -> student can run code with custom input
+        $exam->update(['starts_at' => now()->subMinutes(5)]);
+
+        // Unattached problem returns 404
+        $this->actingAs($student)->postJson(route('student.ide.run', [$exam, $unattached]), [
+            'language_id' => $cpp->id,
+            'source_code' => 'int main(){return 0;}',
+            'stdin' => "21\n",
+        ])->assertNotFound();
+
+        $this->actingAs($student)->postJson(route('student.ide.run', [$exam, $problem]), [
+            'language_id' => $cpp->id,
+            'source_code' => '#include <iostream>\nint main(){int x; std::cin>>x; std::cout<<x*2<<"\\n";}',
+            'stdin' => "21\n",
+        ])
+            ->assertOk()
+            ->assertJson([
+                'verdict' => 'AC',
+                'stdout' => "42\n",
+            ]);
+
+        // TA & student cannot toggle Run Code
+        $this->actingAs($ta)->patch(route('staff.sessions.custom-run.toggle', $exam))->assertForbidden();
+        $this->actingAs($student)->patch(route('staff.sessions.custom-run.toggle', $exam))->assertForbidden();
+
+        // Lecturer disables Run Code -> student gets 403
+        $this->actingAs($lecturer)->patch(route('staff.sessions.custom-run.toggle', $exam))->assertRedirect();
+        $this->assertFalse($exam->fresh()->allow_custom_run);
+
+        $this->actingAs($student)->postJson(route('student.ide.run', [$exam, $problem]), [
+            'language_id' => $cpp->id,
+            'source_code' => 'int main(){return 0;}',
+        ])->assertForbidden();
+
+        // Lecturer re-enables Run Code -> student can run code again
+        $this->actingAs($lecturer)->patch(route('staff.sessions.custom-run.toggle', $exam))->assertRedirect();
+        $this->assertTrue($exam->fresh()->allow_custom_run);
+
+        $this->actingAs($student)->postJson(route('student.ide.run', [$exam, $problem]), [
+            'language_id' => $cpp->id,
+            'source_code' => 'int main(){return 0;}',
+            'stdin' => "21\n",
+        ])->assertOk();
+    }
 }

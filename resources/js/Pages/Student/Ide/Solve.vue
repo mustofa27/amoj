@@ -339,6 +339,9 @@ function resetToStarter(): void {
 function copySample(sample: SampleCase): void {
     navigator.clipboard?.writeText(sample.input);
     customInput.value = sample.input;
+    if (props.session.allow_custom_run) {
+        bottomTab.value = 'custom';
+    }
     copiedIndex.value = sample.index;
     window.setTimeout(() => (copiedIndex.value = null), 1500);
 }

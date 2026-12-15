@@ -78,7 +78,7 @@ watch(
         }
         if (mode === 'exam') {
             form.feedback_policy = 'sample_only';
-            form.allow_custom_run = false;
+            form.allow_custom_run = true;
             form.submission_cooldown_sec = 15;
             if (!form.join_pin) {
                 form.join_pin = String(Math.floor(100000 + Math.random() * 900000));
@@ -141,7 +141,7 @@ function submit(): void {
                         @click="form.mode = 'exam'"
                     >
                         <p class="text-sm font-semibold text-white">Timed Exam Mode</p>
-                        <p class="mt-1 text-xs text-slate-400">Prioritized judge queue, Join PIN attendance, restricted feedback until exam ends.</p>
+                        <p class="mt-1 text-xs text-slate-400">Prioritized judge queue, Join PIN attendance, Run Code enabled by default, restricted grading feedback until exam ends.</p>
                     </button>
                 </div>
 

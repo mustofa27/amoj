@@ -150,6 +150,14 @@ class StudentIdeController extends Controller
             return response()->json(['message' => 'Please check in with the session PIN first.'], 403);
         }
 
+        if ($session->isUpcoming()) {
+            return response()->json(['message' => 'Code execution unlocks when the session starts.'], 403);
+        }
+
+        if (! $session->sessionProblems()->where('problem_id', $problem->id)->exists()) {
+            return response()->json(['message' => 'This problem is not part of the selected session.'], 404);
+        }
+
         $validated = $request->validate([
             'language_id' => ['required', 'integer', 'exists:languages,id'],
             'source_code' => ['required', 'string', 'max:65536'],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Code2, Download, Edit3, FileSearch, Lock, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next';
+import { ArrowLeft, Code2, Download, Edit3, FileSearch, Lock, Play, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 interface SessionProblemRow {
@@ -90,6 +90,10 @@ function detachProblem(problemId: number, title: string): void {
     router.delete(route('staff.sessions.problems.detach', [props.session.id, problemId]), { preserveScroll: true });
 }
 
+function toggleCustomRun(): void {
+    router.patch(route('staff.sessions.custom-run.toggle', props.session.id), {}, { preserveScroll: true });
+}
+
 function deleteSession(): void {
     if (!confirm(`Permanently delete "${props.session.title}" along with all its attendance, submissions, and plagiarism records?`)) {
         return;
@@ -138,6 +142,12 @@ function verdictBadge(verdict: string | null): string {
                             >
                                 {{ session.mode_label }}
                             </span>
+                            <span
+                                class="rounded px-2 py-0.5 text-xs font-medium"
+                                :class="session.allow_custom_run ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'"
+                            >
+                                Run Code: {{ session.allow_custom_run ? 'On' : 'Off' }}
+                            </span>
                         </div>
                         <p class="mt-1 text-xs text-slate-400">
                             {{ session.classroom_label }} · {{ session.starts_at }} → {{ session.ends_at }} · {{ session.feedback_policy_label }}
@@ -161,6 +171,21 @@ function verdictBadge(verdict: string | null): string {
                         <Download class="h-3.5 w-3.5" />
                         Export Gradebook CSV
                     </a>
+
+                    <button
+                        v-if="canManageSession"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition"
+                        :class="
+                            session.allow_custom_run
+                                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                                : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                        "
+                        @click="toggleCustomRun"
+                    >
+                        <Play class="h-3.5 w-3.5" />
+                        {{ session.allow_custom_run ? 'Disable Run Code' : 'Enable Run Code' }}
+                    </button>
 
                     <Link
                         v-if="canManageSession"
