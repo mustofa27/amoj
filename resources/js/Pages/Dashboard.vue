@@ -8,6 +8,7 @@ import {
     Cpu,
     GraduationCap,
     Server,
+    Terminal,
     Users,
 } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -77,6 +78,14 @@ const user = computed(() => page.props.auth.user);
                     >
                         <Cpu class="h-4 w-4" />
                         Manage Languages
+                    </Link>
+
+                    <Link
+                        :href="route('playground.index')"
+                        class="inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                    >
+                        <Terminal class="h-4 w-4" />
+                        Code Playground
                     </Link>
                 </div>
             </div>

@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\PlaygroundController;
 use App\Http\Controllers\Staff\ClassroomController;
 use App\Http\Controllers\Staff\LabSessionController;
 use App\Http\Controllers\Staff\PlagiarismController;
@@ -30,6 +31,12 @@ Route::post('/auth/sso/logout', [SsoAuthController::class, 'backchannelLogout'])
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+    // Standalone Code Editor & Compiler (accessible outside any problem or session)
+    Route::get('/playground', [PlaygroundController::class, 'index'])->name('playground.index');
+    Route::post('/playground/run', [PlaygroundController::class, 'run'])
+        ->middleware('throttle:amoj-custom-run')
+        ->name('playground.run');
 
     // Student Lab & Exam Workspace
     Route::middleware('role:student')->prefix('student')->name('student.')->group(function () {

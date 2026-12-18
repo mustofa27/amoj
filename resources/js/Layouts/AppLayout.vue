@@ -101,6 +101,15 @@ function logout(): void {
                             <Code2 class="h-4 w-4" />
                             Languages
                         </Link>
+
+                        <Link
+                            :href="route('playground.index')"
+                            class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition"
+                            :class="route().current('playground.*') ? 'bg-slate-800 text-white' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'"
+                        >
+                            <Terminal class="h-4 w-4" />
+                            Playground
+                        </Link>
                     </nav>
                 </div>
 
@@ -213,6 +222,16 @@ function logout(): void {
                     >
                         <Code2 class="h-4 w-4 text-indigo-400" />
                         Languages
+                    </Link>
+
+                    <Link
+                        :href="route('playground.index')"
+                        class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition"
+                        :class="route().current('playground.*') ? 'bg-slate-800 text-white' : 'text-slate-300 hover:bg-slate-900'"
+                        @click="mobileMenuOpen = false"
+                    >
+                        <Terminal class="h-4 w-4 text-emerald-400" />
+                        Code Playground
                     </Link>
 
                     <button
