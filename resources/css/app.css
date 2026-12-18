@@ -13,6 +13,145 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+html.dark {
+    color-scheme: dark;
+}
+
+/* Light mode semantic palette mapping */
+html.light {
+    color-scheme: light;
+    --color-slate-950: #f1f5f9;
+    --color-slate-900: #ffffff;
+    --color-slate-800: #e2e8f0;
+    --color-slate-700: #cbd5e1;
+    --color-slate-600: #94a3b8;
+    --color-slate-500: #64748b;
+    --color-slate-400: #475569;
+    --color-slate-300: #334155;
+    --color-slate-200: #1e293b;
+    --color-slate-100: #0f172a;
+}
+
+html.light body {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+
+html.light .text-white {
+    color: #0f172a;
+}
+
+html.light .hover\:text-white:hover {
+    color: #0f172a;
+}
+
+/* Preserve white text on solid saturated buttons and active pills */
+html.light :is(
+    .bg-indigo-600,
+    .bg-indigo-600\/90,
+    .bg-indigo-500,
+    .bg-emerald-600,
+    .bg-emerald-500,
+    .bg-rose-600,
+    .bg-rose-500,
+    .hover\:bg-indigo-600:hover,
+    .hover\:bg-indigo-500:hover,
+    .hover\:bg-emerald-500:hover
+).text-white,
+html.light :is(
+    .bg-indigo-600,
+    .bg-indigo-600\/90,
+    .bg-indigo-500,
+    .bg-emerald-600,
+    .bg-emerald-500,
+    .bg-rose-600,
+    .bg-rose-500
+) .text-white {
+    color: #ffffff;
+}
+
+html.light .hover\:bg-indigo-600.text-white:hover,
+html.light .hover\:bg-indigo-500.text-white:hover,
+html.light .hover\:bg-emerald-500.text-white:hover {
+    color: #ffffff;
+}
+
+/* High-contrast status, badge, and accent text shades for light surfaces */
+html.light .text-indigo-200,
+html.light .text-indigo-300,
+html.light .hover\:text-indigo-300:hover {
+    color: #4338ca;
+}
+
+html.light .text-indigo-400,
+html.light .hover\:text-indigo-400:hover {
+    color: #4f46e5;
+}
+
+html.light .text-emerald-200,
+html.light .text-emerald-300 {
+    color: #047857;
+}
+
+html.light .text-emerald-400,
+html.light .text-emerald-500 {
+    color: #059669;
+}
+
+html.light .text-amber-200,
+html.light .text-amber-300 {
+    color: #b45309;
+}
+
+html.light .text-amber-400 {
+    color: #d97706;
+}
+
+html.light .text-rose-200,
+html.light .text-rose-300,
+html.light .hover\:text-rose-300:hover {
+    color: #be123c;
+}
+
+html.light .text-rose-400,
+html.light .hover\:text-rose-400:hover {
+    color: #e11d48;
+}
+
+html.light .text-sky-300 {
+    color: #0369a1;
+}
+
+html.light .text-sky-400 {
+    color: #0284c7;
+}
+
+html.light .text-purple-100,
+html.light .text-purple-200,
+html.light .text-purple-300 {
+    color: #6b21a8;
+}
+
+html.light .bg-purple-950\/30 {
+    background-color: rgb(243 232 255 / 0.75);
+}
+
+html.light .bg-\[\#1e1e1e\] {
+    background-color: #ffffff;
+}
+
+html.light .from-indigo-400 {
+    --tw-gradient-from: #4f46e5;
+}
+
+html.light .to-sky-400 {
+    --tw-gradient-to: #0284c7;
+}
+
+html.light .shadow-black\/40 {
+    --tw-shadow-color: rgb(15 23 42 / 0.08);
+}
+
 .prose-amoj {
     color: rgb(226 232 240);
     font-size: 0.9375rem;
@@ -88,4 +227,32 @@
     margin: 1rem 0;
     overflow-x: auto;
     padding: 0.25rem 0;
+}
+
+html.light .prose-amoj {
+    color: #1e293b;
+}
+
+html.light .prose-amoj h1,
+html.light .prose-amoj h2,
+html.light .prose-amoj h3,
+html.light .prose-amoj strong {
+    color: #0f172a;
+}
+
+html.light .prose-amoj code {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #4338ca;
+}
+
+html.light .prose-amoj pre {
+    background-color: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+html.light .prose-amoj pre code {
+    background: transparent;
+    border: 0;
+    color: #1e293b;
 }

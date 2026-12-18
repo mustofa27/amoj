@@ -12,6 +12,7 @@ import {
     Smartphone,
     Terminal,
 } from 'lucide-vue-next';
+import ThemeToggle from '@/Components/ThemeToggle.vue';
 import type { SharedPageProps } from '@/types';
 
 defineProps<{
@@ -73,6 +74,8 @@ const features = [
                 </Link>
 
                 <div class="flex items-center gap-2.5">
+                    <ThemeToggle />
+
                     <template v-if="user">
                         <Link
                             :href="route('dashboard')"

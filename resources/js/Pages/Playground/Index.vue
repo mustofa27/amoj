@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next';
 import MobileCodeEditor from '@/Components/MobileCodeEditor.vue';
 import MonacoCodeEditor from '@/Components/MonacoCodeEditor.vue';
+import ThemeToggle from '@/Components/ThemeToggle.vue';
 import type { LanguageItem, SharedPageProps } from '@/types';
 
 interface RunResult {
@@ -405,6 +406,8 @@ async function runCode(): Promise<void> {
                         {{ lang.name }}
                     </option>
                 </select>
+
+                <ThemeToggle compact />
 
                 <button
                     type="button"

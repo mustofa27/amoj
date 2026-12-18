@@ -18,6 +18,7 @@ import {
 import MarkdownMath from '@/Components/MarkdownMath.vue';
 import MobileCodeEditor from '@/Components/MobileCodeEditor.vue';
 import MonacoCodeEditor from '@/Components/MonacoCodeEditor.vue';
+import ThemeToggle from '@/Components/ThemeToggle.vue';
 import type { LanguageItem, SharedPageProps } from '@/types';
 
 interface SampleCase {
@@ -480,6 +481,8 @@ function verdictClass(verdict: string): string {
                         {{ lang.name }}
                     </option>
                 </select>
+
+                <ThemeToggle compact />
 
                 <button
                     type="button"

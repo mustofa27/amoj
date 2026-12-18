@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
+import { useTheme } from '@/composables/useTheme';
 
 const props = defineProps<{
     modelValue: string;
 }>();
+
+const { isDark } = useTheme();
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: string): void;
@@ -80,7 +83,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <div class="flex h-full min-h-0 flex-col bg-[#1e1e1e]">
+    <div class="flex h-full min-h-0 flex-col" :class="isDark ? 'bg-[#1e1e1e]' : 'bg-white'">
         <!-- Touch-Friendly C/C++ Symbol Toolbar -->
         <div class="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-800 bg-slate-900 px-2.5 py-2">
             <button
@@ -103,7 +106,8 @@ function onKeydown(event: KeyboardEvent): void {
             autocomplete="off"
             autocapitalize="off"
             autocorrect="off"
-            class="min-h-0 w-full flex-1 resize-none bg-[#1e1e1e] p-3.5 font-mono text-[15px] leading-6 text-slate-100 focus:outline-none"
+            class="min-h-0 w-full flex-1 resize-none p-3.5 font-mono text-[15px] leading-6 focus:outline-none"
+            :class="isDark ? 'bg-[#1e1e1e] text-slate-100' : 'bg-white text-slate-900'"
             @input="onInput"
             @keydown="onKeydown"
         />

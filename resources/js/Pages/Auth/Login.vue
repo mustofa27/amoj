@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Lock, ShieldCheck, Terminal } from 'lucide-vue-next';
+import ThemeToggle from '@/Components/ThemeToggle.vue';
 import type { SharedPageProps } from '@/types';
 
 withDefaults(
@@ -35,7 +36,11 @@ function submit(): void {
 <template>
     <Head title="Sign In" />
 
-    <div class="flex min-h-screen flex-col justify-center bg-slate-950 px-4 py-12 sm:px-6 lg:px-8">
+    <div class="relative flex min-h-screen flex-col justify-center bg-slate-950 px-4 py-12 sm:px-6 lg:px-8">
+        <div class="absolute top-4 right-4 sm:top-6 sm:right-6">
+            <ThemeToggle show-label />
+        </div>
+
         <div class="sm:mx-auto sm:w-full sm:max-w-md">
             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600/20 text-indigo-400 ring-1 ring-indigo-500/40">
                 <Terminal class="h-6 w-6" />

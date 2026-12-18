@@ -13,6 +13,7 @@ import {
     Terminal,
     X,
 } from 'lucide-vue-next';
+import ThemeToggle from '@/Components/ThemeToggle.vue';
 import type { SharedPageProps } from '@/types';
 
 const page = usePage<SharedPageProps>();
@@ -130,6 +131,8 @@ function logout(): void {
                         </p>
                     </div>
 
+                    <ThemeToggle show-label class="hidden md:inline-flex" />
+
                     <button
                         type="button"
                         class="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white md:inline-flex"
@@ -139,7 +142,9 @@ function logout(): void {
                         Sign out
                     </button>
 
-                    <!-- Mobile menu toggle -->
+                    <!-- Mobile theme toggle & menu toggle -->
+                    <ThemeToggle compact class="md:hidden" />
+
                     <button
                         type="button"
                         class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-200 transition hover:bg-slate-800 md:hidden"

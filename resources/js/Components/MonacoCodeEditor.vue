@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import * as monaco from 'monaco-editor';
+import { useTheme } from '@/composables/useTheme';
 
 const props = withDefaults(
     defineProps<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
 }>();
 
 const containerRef = ref<HTMLElement | null>(null);
+const { isDark } = useTheme();
 let editor: monaco.editor.IStandaloneCodeEditor | null = null;
 let ignoreExternalUpdate = false;
 
@@ -39,7 +41,7 @@ onMounted(() => {
     editor = monaco.editor.create(containerRef.value, {
         value: props.modelValue,
         language: normalizeLanguage(props.language),
-        theme: 'vs-dark',
+        theme: isDark.value ? 'vs-dark' : 'vs',
         readOnly: props.readOnly,
         fontSize: props.fontSize,
         fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, monospace",
@@ -94,6 +96,10 @@ watch(
         editor?.updateOptions({ fontSize: next });
     }
 );
+
+watch(isDark, (dark) => {
+    monaco.editor.setTheme(dark ? 'vs-dark' : 'vs');
+});
 
 onBeforeUnmount(() => {
     editor?.dispose();
