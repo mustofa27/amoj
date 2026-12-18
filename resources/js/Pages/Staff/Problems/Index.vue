@@ -6,6 +6,7 @@ import {
     CheckCircle2,
     Clock,
     Filter,
+    Play,
     Plus,
     Search,
     XCircle,
@@ -229,12 +230,21 @@ function statusBadge(status: ValidationStatus): string {
                                 </span>
                             </td>
                             <td class="px-5 py-4 text-right">
-                                <Link
-                                    :href="route('staff.problems.show', problem.id)"
-                                    class="inline-flex rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-600"
-                                >
-                                    Open Workbench
-                                </Link>
+                                <div class="inline-flex items-center gap-2">
+                                    <Link
+                                        :href="route('staff.problems.try', problem.id)"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                                    >
+                                        <Play class="h-3 w-3" />
+                                        Try
+                                    </Link>
+                                    <Link
+                                        :href="route('staff.problems.show', problem.id)"
+                                        class="inline-flex rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-600"
+                                    >
+                                        Open Workbench
+                                    </Link>
+                                </div>
                             </td>
                         </tr>
                     </tbody>

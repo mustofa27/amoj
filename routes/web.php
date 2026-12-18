@@ -10,6 +10,7 @@ use App\Http\Controllers\Staff\ClassroomController;
 use App\Http\Controllers\Staff\LabSessionController;
 use App\Http\Controllers\Staff\PlagiarismController;
 use App\Http\Controllers\Staff\ProblemController;
+use App\Http\Controllers\Staff\ProblemTryController;
 use App\Http\Controllers\Staff\SubtaskController;
 use App\Http\Controllers\Staff\TestCaseController;
 use App\Http\Controllers\Student\StudentIdeController;
@@ -55,6 +56,14 @@ Route::middleware('auth')->group(function () {
     // Staff (Lecturer & TA)
     Route::middleware('role:lecturer,ta')->prefix('staff')->name('staff.')->group(function () {
         Route::resource('problems', ProblemController::class);
+        Route::get('/problems/{problem}/try', [ProblemTryController::class, 'show'])
+            ->name('problems.try');
+        Route::post('/problems/{problem}/try/run', [ProblemTryController::class, 'run'])
+            ->middleware('throttle:amoj-custom-run')
+            ->name('problems.try.run');
+        Route::post('/problems/{problem}/try/submit', [ProblemTryController::class, 'submit'])
+            ->middleware('throttle:amoj-submit')
+            ->name('problems.try.submit');
         Route::post('/problems/{problem}/validate', [ProblemController::class, 'validateReference'])
             ->name('problems.validate');
         Route::patch('/problems/{problem}/publish', [ProblemController::class, 'togglePublish'])

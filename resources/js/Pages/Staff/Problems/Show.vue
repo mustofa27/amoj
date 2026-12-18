@@ -209,6 +209,14 @@ function verdictPillClass(verdict: string): string {
 
                 <div class="flex flex-wrap items-center gap-2">
                     <Link
+                        :href="route('staff.problems.try', problem.id)"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                    >
+                        <Play class="h-3.5 w-3.5" />
+                        Try Problem
+                    </Link>
+
+                    <Link
                         :href="route('staff.problems.edit', problem.id)"
                         class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
                     >

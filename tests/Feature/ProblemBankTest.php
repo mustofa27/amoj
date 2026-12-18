@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Enums\ValidationStatus;
 use App\Models\Language;
 use App\Models\Problem;
+use App\Models\Submission;
 use App\Models\User;
 use App\Services\Judge0\Judge0Client;
+use App\Services\Problems\TestCaseStorage;
 use Database\Seeders\LanguageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -248,5 +250,110 @@ class ProblemBankTest extends TestCase
         $this->assertSame(ValidationStatus::Failed, $problem->validation_status);
         $this->assertFalse($problem->validation_report['all_passed']);
         $this->assertSame('WA', $problem->validation_report['subtasks'][0]['cases'][0]['verdict']);
+    }
+
+    public function test_staff_can_try_problem_without_mutating_reference_or_submissions_and_students_are_forbidden(): void
+    {
+        config(['judge0.base_url' => 'http://judge0-test:2358']);
+        $this->app->singleton(Judge0Client::class, fn () => Judge0Client::fromConfig());
+
+        $lecturer = User::factory()->lecturer()->create();
+        $ta = User::factory()->ta()->create();
+        $student = User::factory()->student()->create();
+        $cpp = Language::where('slug', 'cpp-gpp')->firstOrFail();
+
+        $problem = Problem::create([
+            'author_id' => $lecturer->id,
+            'slug' => 'try-me-prob',
+            'title' => 'Try Me Problem',
+            'statement_md' => 'Double it.',
+            'difficulty' => 'basic',
+            'time_limit_ms' => 1000,
+            'memory_limit_kb' => 262144,
+            'reference_language_id' => $cpp->id,
+            'reference_code' => '// original model reference',
+            'validation_status' => ValidationStatus::Unverified,
+            'is_published' => false,
+        ]);
+
+        // Students cannot access Try Problem routes
+        $this->actingAs($student)->get(route('staff.problems.try', $problem))->assertForbidden();
+        $this->actingAs($student)->postJson(route('staff.problems.try.run', $problem), [])->assertForbidden();
+        $this->actingAs($student)->postJson(route('staff.problems.try.submit', $problem), [])->assertForbidden();
+
+        // Lecturer & TA can open Try Problem page even when unpublished
+        $this->actingAs($lecturer)->get(route('staff.problems.try', $problem))->assertOk();
+        $this->actingAs($ta)->get(route('staff.problems.try', $problem))->assertOk();
+
+        // Trying against all cases before adding test cases returns 422
+        $this->actingAs($lecturer)
+            ->postJson(route('staff.problems.try.submit', $problem), [
+                'language_id' => $cpp->id,
+                'source_code' => 'int main(){return 0;}',
+            ])
+            ->assertStatus(422);
+
+        $storage = app(TestCaseStorage::class);
+        $sSample = $problem->subtasks()->create(['order_index' => 1, 'name' => 'Sample', 'points' => 0, 'is_sample' => true]);
+        $s1 = $problem->subtasks()->create(['order_index' => 2, 'name' => 'Subtask 1', 'points' => 40, 'is_sample' => false]);
+        $s2 = $problem->subtasks()->create(['order_index' => 3, 'name' => 'Subtask 2', 'points' => 60, 'is_sample' => false]);
+
+        $storage->storeCase($sSample, 's1', "2\n", "4\n");
+        $storage->storeCase($s1, 'c1', "5\n", "10\n");
+        $storage->storeCase($s2, 'c2', "100\n", "200\n");
+
+        $batchCounter = 0;
+        Http::fake(function ($request) use (&$batchCounter) {
+            if (str_contains($request->url(), '/submissions?base64_encoded=true&wait=true')) {
+                return Http::response([
+                    'status' => ['id' => 3, 'description' => 'Accepted'],
+                    'stdout' => base64_encode("4\n"),
+                    'time' => '0.010',
+                    'memory' => 2048,
+                ], 200);
+            }
+            if ($request->method() === 'POST' && str_contains($request->url(), '/submissions/batch')) {
+                $batchCounter++;
+
+                return Http::response([['token' => "try-{$batchCounter}"]], 201);
+            }
+            if (str_contains($request->url(), 'tokens=try-1')) {
+                return Http::response(['submissions' => [['token' => 'try-1', 'status' => ['id' => 3, 'description' => 'Accepted'], 'stdout' => base64_encode("4\n"), 'time' => '0.01', 'memory' => 2048]]]);
+            }
+            if (str_contains($request->url(), 'tokens=try-2')) {
+                return Http::response(['submissions' => [['token' => 'try-2', 'status' => ['id' => 3, 'description' => 'Accepted'], 'stdout' => base64_encode("10\n"), 'time' => '0.01', 'memory' => 2048]]]);
+            }
+
+            return Http::response(['submissions' => [['token' => 'try-3', 'status' => ['id' => 3, 'description' => 'Accepted'], 'stdout' => base64_encode("999\n"), 'time' => '0.01', 'memory' => 2048]]]);
+        });
+
+        // 1. Custom Run Code works
+        $this->actingAs($lecturer)
+            ->postJson(route('staff.problems.try.run', $problem), [
+                'language_id' => $cpp->id,
+                'source_code' => 'int main(){return 0;}',
+                'stdin' => "2\n",
+            ])
+            ->assertOk()
+            ->assertJson(['verdict' => 'AC', 'stdout' => "4\n"]);
+
+        // 2. Test All Cases returns PA (40/100) without touching DB reference_code, validation_status, or submissions
+        $this->actingAs($lecturer)
+            ->postJson(route('staff.problems.try.submit', $problem), [
+                'language_id' => $cpp->id,
+                'source_code' => 'int main(){ /* dry-run */ return 0; }',
+            ])
+            ->assertOk()
+            ->assertJsonPath('result.verdict', 'PA')
+            ->assertJsonPath('result.total_score', 40)
+            ->assertJsonPath('result.max_points', 100)
+            ->assertJsonPath('result.passed_cases', 2)
+            ->assertJsonPath('result.total_cases', 3)
+            ->assertJsonPath('result.subtasks.2.cases.0.verdict', 'WA');
+
+        $problem->refresh();
+        $this->assertSame('// original model reference', $problem->reference_code);
+        $this->assertSame(ValidationStatus::Unverified, $problem->validation_status);
+        $this->assertSame(0, Submission::count());
     }
 }

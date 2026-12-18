@@ -250,7 +250,13 @@ function verdictBadge(verdict: string | null): string {
                                 <th class="px-5 py-3">Student</th>
                                 <th class="px-5 py-3">Check-In</th>
                                 <th v-for="p in session.problems" :key="p.id" class="px-4 py-3 text-center">
-                                    <span>{{ p.label }} ({{ p.max_points }})</span>
+                                    <Link
+                                        :href="route('staff.problems.try', p.id)"
+                                        :title="`Try ${p.title}`"
+                                        class="transition hover:text-indigo-400"
+                                    >
+                                        {{ p.label }} ({{ p.max_points }})
+                                    </Link>
                                     <button
                                         v-if="canManageSession"
                                         type="button"
