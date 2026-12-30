@@ -19,6 +19,7 @@ import MarkdownMath from '@/Components/MarkdownMath.vue';
 import MobileCodeEditor from '@/Components/MobileCodeEditor.vue';
 import MonacoCodeEditor from '@/Components/MonacoCodeEditor.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
+import { useEditorTelemetry } from '@/composables/useEditorTelemetry';
 import type { LanguageItem, SharedPageProps } from '@/types';
 
 interface SampleCase {
@@ -82,6 +83,7 @@ const props = defineProps<{
         samples: SampleCase[];
         subtasks: Array<{ name: string; points: number }>;
     };
+    aiDetectionEnabled: boolean;
     languages: LanguageItem[];
     initialCode: string;
     initialLanguageId: number;
@@ -103,6 +105,11 @@ function draftLangKey(): string {
 function draftStdinKey(): string {
     return `amoj:draft_stdin:u${currentUserId.value}:s${props.session.id}:p${props.problem.id}`;
 }
+
+const telemetry = useEditorTelemetry(
+    () => `amoj:activity:u${currentUserId.value}:s${props.session.id}:p${props.problem.id}`,
+    props.aiDetectionEnabled
+);
 
 function safeReadStorage(key: string): string | null {
     try {
@@ -269,12 +276,16 @@ watch(selectedLanguageId, (newLangId, oldLangId) => {
     const cachedForNewLang = safeReadStorage(draftCodeKey(newLangId));
     const targetLang = props.languages.find((l) => l.id === newLangId);
     hydratingDraft = true;
+    const replacedCode = code.value;
     if (cachedForNewLang !== null) {
         code.value = cachedForNewLang;
         draftStatus.value = 'restored';
     } else if (targetLang?.starter_template) {
         code.value = targetLang.starter_template;
         draftStatus.value = 'idle';
+    }
+    if (code.value !== replacedCode) {
+        telemetry.noteLoaded(code.value, replacedCode);
     }
     window.setTimeout(() => {
         hydratingDraft = false;
@@ -297,6 +308,8 @@ onMounted(() => {
         code.value = savedCode;
         draftStatus.value = 'restored';
     }
+
+    telemetry.start(code.value, savedCode !== null);
 
     const savedStdin = safeReadStorage(draftStdinKey());
     if (savedStdin !== null) {
@@ -330,7 +343,9 @@ function resetToStarter(): void {
     }
     safeRemoveStorage(draftCodeKey(selectedLanguageId.value));
     hydratingDraft = true;
+    const replacedCode = code.value;
     code.value = props.problem.starter_code || selectedLanguage.value?.starter_template || '';
+    telemetry.noteLoaded(code.value, replacedCode);
     draftStatus.value = 'idle';
     window.setTimeout(() => {
         hydratingDraft = false;
@@ -388,6 +403,7 @@ async function submitSolution(): Promise<void> {
             {
                 language_id: selectedLanguageId.value,
                 source_code: code.value,
+                telemetry: telemetry.payload(),
             }
         );
         if (data.submission) {
@@ -722,13 +738,22 @@ function verdictClass(verdict: string): string {
                         <MobileCodeEditor
                             v-if="useTouchEditor"
                             v-model="code"
+                            @edit="telemetry.recordEdit"
                         />
                         <MonacoCodeEditor
                             v-else
                             v-model="code"
                             :language="selectedLanguage?.monaco_language ?? 'cpp'"
+                            @edit="telemetry.recordEdit"
                         />
                     </div>
+
+                    <p
+                        v-if="aiDetectionEnabled"
+                        class="shrink-0 border-t border-slate-800 bg-slate-900 px-3 py-1 text-[11px] text-slate-400"
+                    >
+                        Pasted code, typing activity and time away from this page are recorded and may be reviewed by your lecturer.
+                    </p>
                 </div>
 
                 <!-- Output & Verdicts Area (full height on mobile `output` tab, h-60 bottom drawer on desktop) -->

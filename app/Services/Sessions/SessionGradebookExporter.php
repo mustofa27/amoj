@@ -2,6 +2,7 @@
 
 namespace App\Services\Sessions;
 
+use App\Models\AiDetectionReport;
 use App\Models\LabSession;
 use App\Models\PlagiarismPair;
 
@@ -9,7 +10,7 @@ class SessionGradebookExporter
 {
     /**
      * Build a UTF-8 BOM CSV string containing attendance, per-problem highest-single-submission
-     * scores, total/percentage, and confirmed/flagged plagiarism indicators.
+     * scores, total/percentage, and staff-reviewed plagiarism and AI use indicators.
      */
     public function toCsv(LabSession $session): string
     {
@@ -45,6 +46,20 @@ class SessionGradebookExporter
             }
         }
 
+        // Only staff decisions are exported, counted once per problem; automatic scores are not.
+        $aiByUser = AiDetectionReport::query()
+            ->join('submissions', 'submissions.id', '=', 'ai_detection_reports.submission_id')
+            ->where('submissions.lab_session_id', $session->id)
+            ->whereIn('ai_detection_reports.review_status', ['confirmed', 'flagged'])
+            ->get(['submissions.user_id', 'submissions.problem_id', 'ai_detection_reports.review_status'])
+            ->groupBy('user_id')
+            ->map(function ($reports) {
+                $confirmed = $reports->where('review_status', 'confirmed')->pluck('problem_id')->unique();
+                $flagged = $reports->where('review_status', 'flagged')->pluck('problem_id')->unique()->diff($confirmed);
+
+                return ['confirmed' => $confirmed->count(), 'flagged' => $flagged->count()];
+            });
+
         $maxTotalPoints = max(1, (int) $session->sessionProblems->sum('max_points'));
 
         $stream = fopen('php://temp', 'r+b');
@@ -60,6 +75,8 @@ class SessionGradebookExporter
         $headers[] = 'Percentage (%)';
         $headers[] = 'Confirmed Plagiarism';
         $headers[] = 'Flagged Plagiarism';
+        $headers[] = 'Confirmed AI Use';
+        $headers[] = 'Flagged AI Use';
 
         fputcsv($stream, $headers);
 
@@ -87,6 +104,8 @@ class SessionGradebookExporter
             $row[] = number_format(($total / $maxTotalPoints) * 100, 1);
             $row[] = $confirmedByUser[$student->id] ?? 0;
             $row[] = $flaggedByUser[$student->id] ?? 0;
+            $row[] = $aiByUser[$student->id]['confirmed'] ?? 0;
+            $row[] = $aiByUser[$student->id]['flagged'] ?? 0;
 
             fputcsv($stream, $row);
         }

@@ -13,7 +13,8 @@ An Informatics Engineering **Lab Practicum & Timed Exam Online Judge** built wit
 - **Built-in C/C++ Plagiarism Workbench**:
   - Production **Dolos** Tree-sitter C/C++ AST HTTP sidecar (`PLAGIARISM_DRIVER=dolos`) + zero-Docker **C/C++ Normalized Winnowing** engine (`PLAGIARISM_DRIVER=token`).
   - Automatic starter-code boilerplate exclusion, similarity clusters, and a **Side-by-Side Highlighted Diff** review workflow.
-- **Gradebook Export**: One-click Excel-ready UTF-8 CSV export with NIM, attendance, per-problem scores, totals, and confirmed plagiarism flags.
+- **AI Use Review**: Scores each submission from recorded editor activity (outside pastes, time away, typing speed, chatbot wording) and from saved work (pace, sudden rewrites, style changes, techniques unusual for the class) so staff know what to review first. Finished sessions can be checked with **Check submissions**. Students see a notice, grades are never changed automatically, and only staff decisions reach the gradebook. Disable with `AI_DETECTION_ENABLED=false`.
+- **Gradebook Export**: One-click Excel-ready UTF-8 CSV export with NIM, attendance, per-problem scores, totals, and staff-reviewed plagiarism and AI use flags.
 
 ## Local Development Quickstart
 

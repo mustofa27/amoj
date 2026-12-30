@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import * as monaco from 'monaco-editor';
 import { useTheme } from '@/composables/useTheme';
+import type { EditorEdit } from '@/types';
 
 const props = withDefaults(
     defineProps<{
@@ -19,6 +20,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: string): void;
+    (e: 'edit', edit: EditorEdit): void;
 }>();
 
 const containerRef = ref<HTMLElement | null>(null);
@@ -55,10 +57,23 @@ onMounted(() => {
         smoothScrolling: true,
     });
 
-    editor.onDidChangeModelContent(() => {
+    let previousValue = editor.getValue();
+    editor.onDidChangeModelContent((event) => {
         if (!editor) {
             return;
         }
+        // isFlush means setValue() replaced the whole document, i.e. the page did it
+        if (!event.isFlush) {
+            for (const change of event.changes) {
+                emit('edit', {
+                    inserted: change.text,
+                    removedLength: change.rangeLength,
+                    before: previousValue,
+                    isHistory: event.isUndoing || event.isRedoing,
+                });
+            }
+        }
+        previousValue = editor.getValue();
         ignoreExternalUpdate = true;
         emit('update:modelValue', editor.getValue());
         ignoreExternalUpdate = false;

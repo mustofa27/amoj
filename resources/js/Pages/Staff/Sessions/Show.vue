@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Code2, Download, Edit3, FileSearch, Lock, Play, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next';
+import { ArrowLeft, Bot, Code2, Download, Edit3, FileSearch, Lock, Play, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 interface SessionProblemRow {
@@ -162,6 +162,14 @@ function verdictBadge(verdict: string | null): string {
                     >
                         <FileSearch class="h-3.5 w-3.5" />
                         Plagiarism Workbench
+                    </Link>
+
+                    <Link
+                        :href="route('staff.sessions.ai-detection.index', session.id)"
+                        class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                    >
+                        <Bot class="h-3.5 w-3.5" />
+                        AI Use Review
                     </Link>
 
                     <a
