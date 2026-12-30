@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
 import { useTheme } from '@/composables/useTheme';
+import type { EditorEdit } from '@/types';
 
 const props = defineProps<{
     modelValue: string;
@@ -10,6 +11,7 @@ const { isDark } = useTheme();
 
 const emit = defineEmits<{
     (e: 'update:modelValue', value: string): void;
+    (e: 'edit', edit: EditorEdit): void;
 }>();
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
@@ -32,14 +34,32 @@ const quickSymbols = [
     { label: '\\n', insert: '\\n', cursorOffset: 0 },
 ];
 
+function emitChange(next: string, isHistory = false): void {
+    const before = props.modelValue;
+    const shorter = Math.min(before.length, next.length);
+    let start = 0;
+    while (start < shorter && before[start] === next[start]) start++;
+    let end = 0;
+    while (end < shorter - start && before[before.length - 1 - end] === next[next.length - 1 - end]) end++;
+
+    emit('edit', {
+        inserted: next.slice(start, next.length - end),
+        removedLength: before.length - end - start,
+        before,
+        isHistory,
+    });
+    emit('update:modelValue', next);
+}
+
 function onInput(event: Event): void {
-    emit('update:modelValue', (event.target as HTMLTextAreaElement).value);
+    const inputType = (event as InputEvent).inputType ?? '';
+    emitChange((event.target as HTMLTextAreaElement).value, inputType.startsWith('history'));
 }
 
 function insertText(snippet: string, cursorOffset = 0): void {
     const el = textareaRef.value;
     if (!el) {
-        emit('update:modelValue', props.modelValue + snippet);
+        emitChange(props.modelValue + snippet);
         return;
     }
 
@@ -48,7 +68,7 @@ function insertText(snippet: string, cursorOffset = 0): void {
     const nextValue = props.modelValue.slice(0, start) + snippet + props.modelValue.slice(end);
     const nextCursor = Math.max(0, start + snippet.length + cursorOffset);
 
-    emit('update:modelValue', nextValue);
+    emitChange(nextValue);
 
     nextTick(() => {
         el.focus();

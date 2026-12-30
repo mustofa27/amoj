@@ -8,6 +8,7 @@ use App\Models\LabSession;
 use App\Models\Language;
 use App\Models\Problem;
 use App\Models\Submission;
+use App\Services\AiDetection\SubmissionAiReporter;
 use App\Services\Judge0\CodeRunnerInterface;
 use App\Services\Sessions\SessionAccessGuard;
 use App\Services\Sessions\SubmissionVisibilitySerializer;
@@ -119,6 +120,7 @@ class StudentIdeController extends Controller
                 'samples' => $sampleCases,
                 'subtasks' => $subtaskOverview,
             ],
+            'aiDetectionEnabled' => (bool) config('ai_detection.enabled'),
             'languages' => $languages,
             'initialCode' => $latestSubmission?->source_code ?? $problem->starter_code ?? ($languages->first()?->starter_template ?? ''),
             'initialLanguageId' => $latestSubmission?->language_id ?? ($languages->firstWhere('slug', 'cpp-gpp')?->id ?? $languages->first()?->id),
@@ -198,6 +200,7 @@ class StudentIdeController extends Controller
         Problem $problem,
         SessionAccessGuard $guard,
         SubmissionVisibilitySerializer $serializer,
+        SubmissionAiReporter $aiReporter,
     ): JsonResponse {
         $user = $request->user();
 
@@ -224,6 +227,8 @@ class StudentIdeController extends Controller
             'total_score' => 0,
             'submitted_at' => now(),
         ]);
+
+        $aiReporter->record($submission, $request->input('telemetry'));
 
         EvaluateSubmissionJob::dispatch($submission->id, $session->mode);
 

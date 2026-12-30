@@ -155,3 +155,12 @@ export interface SharedPageProps {
     };
     [key: string]: unknown;
 }
+
+/** One change made in a code editor by the user (not by the page setting its value). */
+export interface EditorEdit {
+    inserted: string;
+    removedLength: number;
+    before: string;
+    /** True for undo and redo. */
+    isHistory: boolean;
+}

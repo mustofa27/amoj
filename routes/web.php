@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\SsoAuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\PlaygroundController;
+use App\Http\Controllers\Staff\AiDetectionController;
 use App\Http\Controllers\Staff\ClassroomController;
 use App\Http\Controllers\Staff\LabSessionController;
 use App\Http\Controllers\Staff\PlagiarismController;
@@ -109,6 +110,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/sessions/{session}/plagiarism/run', [PlagiarismController::class, 'run'])->name('sessions.plagiarism.run');
         Route::get('/sessions/{session}/plagiarism/pairs/{pair}', [PlagiarismController::class, 'compare'])->name('sessions.plagiarism.compare');
         Route::patch('/sessions/{session}/plagiarism/pairs/{pair}', [PlagiarismController::class, 'review'])->name('sessions.plagiarism.review');
+
+        // AI Use Review
+        Route::get('/sessions/{session}/ai-detection', [AiDetectionController::class, 'index'])->name('sessions.ai-detection.index');
+        Route::post('/sessions/{session}/ai-detection/scan', [AiDetectionController::class, 'scan'])->name('sessions.ai-detection.scan');
+        Route::get('/sessions/{session}/ai-detection/{report}', [AiDetectionController::class, 'show'])->name('sessions.ai-detection.show');
+        Route::patch('/sessions/{session}/ai-detection/{report}', [AiDetectionController::class, 'review'])->name('sessions.ai-detection.review');
     });
 
     // Lecturer-only Admin
